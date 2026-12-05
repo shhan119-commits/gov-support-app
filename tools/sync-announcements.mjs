@@ -28,7 +28,8 @@ async function getJson(endpoint, params) {
 async function bizinfo(key) {
   const body = await getJson('https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do',
     { crtfcKey: key, dataType: 'json', searchCnt: '0' });
-  const rows = body.jsonArray ?? body.channel?.item ?? body.item;
+  const rows = Array.isArray(body.jsonArray) ? body.jsonArray :
+    body.jsonArray?.item ?? body.channel?.item ?? body.item;
   if (!Array.isArray(rows)) throw new Error('기업마당 응답 형식 확인 필요');
   return rows.map(row => {
     const [start, end] = text(row.reqstBeginEndDe || row.reqstDt).split(/[~～]/).map(date);
@@ -45,7 +46,7 @@ async function bizinfo(key) {
 
 async function kstartup(key) {
   const rows = [];
-  const endpoint = 'https://apis.data.go.kr/B552735/kisedKstartupService02/getAnnouncementInformation01';
+  const endpoint = 'https://apis.data.go.kr/B552735/kisedKstartupService02/getAnnouncementInformation02';
   for (let page = 1; ; page++) {
     const result = await getJson(endpoint, {
       serviceKey: key, page, perPage: 100, returnType: 'json',
