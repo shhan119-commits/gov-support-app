@@ -17,6 +17,19 @@ var OfficialAnnouncements = (function () {
     '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
   var request;
 
+  function isNoticeUrl(value) {
+    try {
+      var url = new URL(value);
+      if (url.protocol !== 'https:') return false;
+      var host = url.hostname.replace(/^www\./, '');
+      if (host === 'bizinfo.go.kr') return /^PBLN_\d+$/.test(url.searchParams.get('pblancId') || '');
+      if (host === 'k-startup.go.kr') return /^\d+$/.test(url.searchParams.get('pbancSn') || '');
+      return host === 'sbiz24.kr' && /^#\/pbanc\/\d+$/.test(url.hash);
+    } catch (error) {
+      return false;
+    }
+  }
+
   function load() {
     if (!request) {
       request = Promise.all(Object.keys(sources).map(async function (id) {
@@ -42,7 +55,7 @@ var OfficialAnnouncements = (function () {
     var ranked = [];
     feeds.forEach(function (feed) {
       feed.items.forEach(function (item) {
-        if (item.start > today || item.end < today || !item.url.startsWith('https://')) return;
+        if (item.start > today || item.end < today || !isNoticeUrl(item.url)) return;
         var national = /전국/.test(item.region);
         var regions = regionNames.filter(function (name) { return item.region.includes(name); });
         if (region && regions.length && !national && !regions.includes(region)) return;
@@ -91,12 +104,13 @@ var OfficialAnnouncements = (function () {
     if (!cards.length) append(container, 'p', '선택하신 지원 분야에 맞는 접수 중 공고가 없어요.');
     cards.forEach(function (row) {
       var card = append(container, 'article', '');
-      card.className = 'card';
+      card.className = 'prog';
       append(card, 'h3', row.item.title);
       append(card, 'p', row.source + ' · 마감 ' + row.item.end + ' · ' + row.reasons.join(', '));
       var eligibility = [row.item.years, row.item.target].filter(Boolean).join(' · ');
       append(card, 'p', eligibility ? '자격 확인 필요 · ' + eligibility : '자격 확인 필요');
       var link = append(card, 'a', '공고 원문 보기');
+      link.className = 'link-btn';
       link.href = row.item.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';

@@ -352,7 +352,8 @@
         '<div class="chips">' + chips + '</div>' +
       '</section>' +
       '<section id="official-announcements" aria-live="polite"></section>' +
-      '<h2>기존 지원사업 안내</h2>' +
+      '<h2>지원사업 유형 안내</h2>' +
+      '<p class="group-desc">이 영역의 링크는 기관의 사업 안내나 공고 목록으로 연결됩니다.</p>' +
       '<nav class="tabs" role="tablist" aria-label="분류 선택">' + tabHtml + '</nav>' +
       '<p class="group-desc">' + tabDesc(state.tab) + '</p>' +
       cardsHtml +
@@ -408,7 +409,7 @@
         '<p><b>지원 내용</b><br>' + esc(r.benefit) + '</p>' +
         '<p><b>준비하실 서류</b></p><ul>' + docs + '</ul>' +
       '</details>' +
-      '<a class="link-btn" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">공식 공고 페이지 보기</a>' +
+      '<a class="link-btn" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">기관 안내·공고 목록 보기</a>' +
     '</article>';
   }
 
