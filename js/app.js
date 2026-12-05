@@ -351,6 +351,8 @@
         '<p>매우 높음, 높음 순으로 보여 드려요.</p>' +
         '<div class="chips">' + chips + '</div>' +
       '</section>' +
+      '<section id="official-announcements" aria-live="polite"></section>' +
+      '<h2>기존 지원사업 안내</h2>' +
       '<nav class="tabs" role="tablist" aria-label="분류 선택">' + tabHtml + '</nav>' +
       '<p class="group-desc">' + tabDesc(state.tab) + '</p>' +
       cardsHtml +
@@ -369,6 +371,7 @@
       '</div>' +
       '<p class="disclaimer">※ 이 결과는 입력하신 정보로 가능성을 보여 드리는 참고 자료입니다. 실제 신청 자격과 금액, 기간은 각 사업의 공고문과 담당기관에서 반드시 확인해 주세요. 자료 기준일: ' + esc(APP_CONFIG.DATA_BASE_DATE) + '</p>';
 
+    OfficialAnnouncements.render(document.getElementById('official-announcements'), a);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(a)); } catch (e) { /* 무시 */ }
     scrollTop();
     focusHeading();

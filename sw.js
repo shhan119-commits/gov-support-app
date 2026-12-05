@@ -1,5 +1,5 @@
 /* 오프라인 캐시 서비스 워커. 파일을 수정하면 CACHE 버전 값을 올려 주세요. */
-var CACHE = 'gov-support-v11';
+var CACHE = 'gov-support-v12';
 var ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ var ASSETS = [
   './js/config.js',
   './js/programs.js',
   './js/matcher.js',
+  './js/announcements.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
