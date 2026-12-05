@@ -2,7 +2,7 @@
 var OfficialAnnouncements = (function () {
   'use strict';
   var base = 'https://raw.githubusercontent.com/shhan119-commits/gov-support-app/main/data/';
-  var sources = { bizinfo: '기업마당', kstartup: 'K-Startup' };
+  var sources = { sbiz24: '소상공인24', bizinfo: '기업마당', kstartup: 'K-Startup' };
   var purposeTerms = {
     fund: /금융|융자|보증|자금|사업화/,
     training: /교육|컨설팅|멘토링|자문/,
