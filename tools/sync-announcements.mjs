@@ -13,11 +13,11 @@ function officialLink(value, domain) {
   return '';
 }
 
-async function getJson(endpoint, params) {
+async function getJson(endpoint, params, options = {}) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params);
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(30000), redirect: 'error' });
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000), redirect: 'error' });
     if (!response.ok) throw new Error();
     return await response.json();
   } catch {
@@ -71,11 +71,58 @@ async function kstartup(key) {
   }));
 }
 
+async function sbiz24() {
+  const endpoint = 'https://www.sbiz24.kr/api/pbanc/sbiz24PbancList';
+  const rows = new Map();
+  const pageSize = 100;
+  let total;
+  for (let startRow = 0; total === undefined || startRow < total; startRow += pageSize) {
+    if (startRow) await new Promise(resolve => setTimeout(resolve, 600));
+    const result = await getJson(endpoint, {}, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Origin-Method': 'GET' },
+      body: JSON.stringify({
+        paging: true, startRow, endRow: startRow + pageSize, sortModel: [],
+        search: {
+          searchValue: '', rcrtTypeCdNmList: [], rcrtTypeCdNmListDisplay: '',
+          regionNmList: [], regionNmListDisplay: '', tpbizCdList: [], tpbizCdListDisplay: '',
+          bhis: { from: null, to: null }, wrkr: { from: null, to: null }, sls: { from: null, to: null },
+          aplySeYn: 'N', sbrPbancYn: 'N', itrstPbancYn: 'N', departNmList: null,
+          searchBox: null, departNmListDisplay: '', ptPbancSortBy: null, pbancNm: null, regionCdList: []
+        }
+      })
+    });
+    const page = result.data?.default;
+    total ??= Number(page?.total);
+    if (result.result !== true || !Array.isArray(page?.list) ||
+        !Number.isInteger(total) || total < 0 || total > 5000 ||
+        page.list.length < Math.min(pageSize, total - startRow)) {
+      throw new Error('소상공인24 목록 응답 또는 페이지 범위 확인 필요');
+    }
+    for (const row of page.list) {
+      const id = String(row.pbancSn ?? '');
+      if (!/^\d+$/.test(id)) throw new Error('소상공인24 공고 번호 확인 필요');
+      rows.set(id, row);
+    }
+  }
+  if (rows.size !== total) throw new Error('소상공인24 페이지 간 공고 수 불일치');
+  return [...rows].filter(([, row]) => !['N', '신청불가', '마감'].includes(row.aplyPsbltySe))
+    .map(([id, row]) => ({
+      title: text(row.pbancNm),
+      category: text(row.hstgNm),
+      region: text([row.regionNmList].flat().map(region => typeof region === 'string' ? region : region?.regionNm || '').join(', ')),
+      target: text(row.rcrtTypeCdNm),
+      start: date(row.rcptPd?.from),
+      end: date(row.rcptPd?.to),
+      url: 'https://www.sbiz24.kr/#/pbanc/' + id
+    }));
+}
+
 const sources = [
   ['bizinfo', process.env.BIZINFO_API_KEY, bizinfo],
   ['kstartup', process.env.KSTARTUP_API_KEY, kstartup]
 ].filter(([, key]) => key?.trim());
-if (!sources.length) throw new Error('등록된 기관 API 키가 없습니다.');
+sources.push(['sbiz24', '', sbiz24]);
 
 const outcomes = await Promise.allSettled(sources.map(async ([name, key, load]) => {
   const rows = await load(key.trim());
