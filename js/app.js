@@ -12,7 +12,6 @@
     screen: 'intro',   // intro | step | result
     step: 0,
     answers: {},
-    tab: 'central'
   };
 
   /* ---------- 질문 목록 ---------- */
@@ -319,44 +318,16 @@
     setRestartVisible(true);
 
     var a = state.answers;
-    var list = MatchEngine.run(a, PROGRAMS, LOCAL_TEMPLATES);
-    var groups = { central: [], local: [], agency: [] };
-    list.forEach(function (r) { groups[r.level].push(r); });
-
-    var tabs = [
-      { key: 'central', title: '중앙정부', desc: '중앙부처 사업' },
-      { key: 'local', title: '지자체', desc: '시·도 사업' },
-      { key: 'agency', title: '관련기관', desc: '공공기관 사업' }
-    ];
-    if (!groups[state.tab]) state.tab = 'central';
-
-    var tabHtml = tabs.map(function (t) {
-      var sel = state.tab === t.key;
-      return '<button class="tab" type="button" role="tab" aria-selected="' + sel + '" data-tab="' + t.key + '">' +
-        t.title + ' ' + groups[t.key].length + '건<small>' + t.desc + '</small></button>';
-    }).join('');
-
-    var current = groups[state.tab];
-    var cardsHtml = current.length
-      ? current.map(cardHtml).join('')
-      : '<div class="empty">지금 조건으로는 이 분류에 맞는 사업이 없어요.<br>다른 탭을 보시거나, 정보를 수정해 다시 확인해 보세요.</div>';
-
     var chips = [
       STATUS_NAME(a.status), INDUSTRY_NAME(a.industry), a.region
     ].filter(Boolean).map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('');
 
     view.innerHTML =
       '<section class="result-head" aria-labelledby="rtitle">' +
-        '<h1 id="rtitle">나에게 맞는<br>지원사업 ' + list.length + '건을 찾았어요</h1>' +
-        '<p>매우 높음, 높음 순으로 보여 드려요.</p>' +
+        '<h1 id="rtitle">나에게 맞는 지원사업</h1>' +
         '<div class="chips">' + chips + '</div>' +
       '</section>' +
       '<section id="official-announcements" aria-live="polite"></section>' +
-      '<h2>지원사업 유형 안내</h2>' +
-      '<p class="group-desc">이 영역의 링크는 기관의 사업 안내나 공고 목록으로 연결됩니다.</p>' +
-      '<nav class="tabs" role="tablist" aria-label="분류 선택">' + tabHtml + '</nav>' +
-      '<p class="group-desc">' + tabDesc(state.tab) + '</p>' +
-      cardsHtml +
       '<section class="consult-box" aria-labelledby="ctitle">' +
         '<div class="consult-person">' +
           '<img src="assets/brand/hansangha.jpg" alt="재도전사관학교 한상하 교장" onerror="this.remove()">' +
@@ -370,7 +341,7 @@
         '<button class="btn btn-ghost" type="button" data-action="edit">정보 수정하기</button>' +
         '<button class="btn btn-ghost" type="button" data-action="restart">처음부터 다시</button>' +
       '</div>' +
-      '<p class="disclaimer">※ 이 결과는 입력하신 정보로 가능성을 보여 드리는 참고 자료입니다. 실제 신청 자격과 금액, 기간은 각 사업의 공고문과 담당기관에서 반드시 확인해 주세요. 자료 기준일: ' + esc(APP_CONFIG.DATA_BASE_DATE) + '</p>';
+      '<p class="disclaimer">※ 이 결과는 입력하신 정보로 가능성을 보여 드리는 참고 자료입니다. 실제 신청 자격과 금액, 기간은 각 사업의 공고문과 담당기관에서 반드시 확인해 주세요.</p>';
 
     OfficialAnnouncements.render(document.getElementById('official-announcements'), a);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(a)); } catch (e) { /* 무시 */ }
@@ -378,46 +349,11 @@
     focusHeading();
   }
 
-  function tabDesc(key) {
-    if (key === 'central') return '중소벤처기업부, 고용노동부, 금융위원회 등 중앙부처가 운영하는 사업입니다.';
-    if (key === 'local') return '사업장이 있는 시·도에서 운영하는 사업입니다. 지역마다 이름과 조건이 다를 수 있어요.';
-    return '소상공인시장진흥공단, 신용보증재단 등 공공기관이 운영하는 사업입니다.';
-  }
-
   function STATUS_NAME(k) { return k ? MatchEngine.labels.status[k] : ''; }
   function INDUSTRY_NAME(k) { return k ? MatchEngine.labels.industry[k] : ''; }
 
-  function cardHtml(r) {
-    var gradeClass = r.grade === 'high' ? 'g-high' : (r.grade === 'mid' ? 'g-mid' : '');
-    var star = r.grade === 'high' ? '★★★ ' : (r.grade === 'mid' ? '★★ ' : '★ ');
-    var checks = r.checks.length
-      ? '<div class="check"><b>⚠ 확인할 점</b><br>' + r.checks.map(esc).join('<br>') + '</div>'
-      : '';
-    var reasons = r.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
-    var docs = r.docs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
-
-    return '<article class="prog ' + gradeClass + '">' +
-      '<span class="badge">' + star + esc(r.gradeLabel) + '</span>' +
-      '<h3>' + esc(r.name) + '</h3>' +
-      '<p class="org">' + esc(r.org) + '</p>' +
-      '<p class="summary">' + esc(r.summary) + '</p>' +
-      '<div class="why"><b>왜 맞나요?</b><ul>' + reasons + '</ul></div>' +
-      (r.deadline ? '<p class="deadline">접수 마감: ' + esc(r.deadline.replace(/-/g, '.')) + '</p>' : '') +
-      (r.notice ? '<div class="notice"><b>📌 최근 공고 확인</b><br>' + esc(r.notice) + '</div>' : '') +
-      checks +
-      '<details><summary>지원 내용과 준비 서류 보기</summary>' +
-        '<p><b>지원 내용</b><br>' + esc(r.benefit) + '</p>' +
-        '<p><b>준비하실 서류</b></p><ul>' + docs + '</ul>' +
-      '</details>' +
-      '<a class="link-btn" href="' + esc(r.url) + '" target="_blank" rel="noopener noreferrer">기관 안내·공고 목록 보기</a>' +
-    '</article>';
-  }
-
   /* ---------- 이벤트 처리 (화면 전체 위임) ---------- */
   view.addEventListener('click', function (e) {
-    var tab = e.target.closest('[data-tab]');
-    if (tab) { state.tab = tab.getAttribute('data-tab'); renderResult(); return; }
-
     var opt = e.target.closest('.opt');
     if (opt) { handleOption(opt); return; }
 
@@ -456,7 +392,6 @@
 
   function resetAll() {
     state.answers = {};
-    state.tab = 'central';
     storeClear();
     renderIntro();
   }

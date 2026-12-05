@@ -15,38 +15,42 @@ var OfficialAnnouncements = (function () {
   };
   var regionNames = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종',
     '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
-  var request;
+  var maxFeedAge = 2 * 60 * 60 * 1000;
 
   function isNoticeUrl(value) {
     try {
       var url = new URL(value);
       if (url.protocol !== 'https:') return false;
       var host = url.hostname.replace(/^www\./, '');
-      if (host === 'bizinfo.go.kr') return /^PBLN_\d+$/.test(url.searchParams.get('pblancId') || '');
-      if (host === 'k-startup.go.kr') return /^\d+$/.test(url.searchParams.get('pbancSn') || '');
-      return host === 'sbiz24.kr' && /^#\/pbanc\/\d+$/.test(url.hash);
+      if (host === 'bizinfo.go.kr') {
+        return ['/sii/siia/selectSIIA200Detail.do', '/web/lay1/bbs/S1T122C128/AS/74/view.do'].includes(url.pathname) &&
+          /^PBLN_\d+$/.test(url.searchParams.get('pblancId') || '');
+      }
+      if (host === 'k-startup.go.kr') {
+        return /^\/web\/contents\/bizpbanc-(ongoing|deadline)\.do$/.test(url.pathname) &&
+          /^\d+$/.test(url.searchParams.get('pbancSn') || '');
+      }
+      return host === 'sbiz24.kr' && url.pathname === '/' && /^#\/pbanc\/\d+$/.test(url.hash);
     } catch (error) {
       return false;
     }
   }
 
   function load() {
-    if (!request) {
-      request = Promise.all(Object.keys(sources).map(async function (id) {
-        try {
-          var response = await fetch(base + id + '.json', {
-            cache: 'no-cache', signal: AbortSignal.timeout(8000)
-          });
-          if (!response.ok) return null;
-          var data = await response.json();
-          if (!Array.isArray(data.items) || !Number.isFinite(Date.parse(data.updatedAt))) return null;
-          return { name: sources[id], updatedAt: data.updatedAt, items: data.items };
-        } catch (error) {
-          return null;
-        }
-      }));
-    }
-    return request;
+    return Promise.all(Object.keys(sources).map(async function (id) {
+      try {
+        var response = await fetch(base + id + '.json', {
+          cache: 'no-cache', signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) return null;
+        var data = await response.json();
+        var age = Date.now() - Date.parse(data.updatedAt);
+        if (!Array.isArray(data.items) || !Number.isFinite(age) || age > maxFeedAge || age < -60000) return null;
+        return { name: sources[id], updatedAt: data.updatedAt, items: data.items };
+      } catch (error) {
+        return null;
+      }
+    }));
   }
 
   function recommend(feeds, answers) {
@@ -55,14 +59,15 @@ var OfficialAnnouncements = (function () {
     var ranked = [];
     feeds.forEach(function (feed) {
       feed.items.forEach(function (item) {
-        if (item.start > today || item.end < today || !isNoticeUrl(item.url)) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(item.start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.end) ||
+            item.start > today || item.end < today || !isNoticeUrl(item.url)) return;
         var national = /전국/.test(item.region);
         var regions = regionNames.filter(function (name) { return item.region.includes(name); });
         if (region && regions.length && !national && !regions.includes(region)) return;
         var reasons = [];
         if (region && regions.includes(region)) reasons.push('사업장 지역 일치');
         if (national) reasons.push('전국 대상');
-        var matched = answers.purposes.filter(function (purpose) {
+        var matched = (answers.purposes || []).filter(function (purpose) {
           return purposeTerms[purpose]?.test(item.category + ' ' + item.title);
         });
         matched.forEach(function (purpose) { reasons.push(MatchEngine.labels.purpose[purpose]); });
@@ -94,13 +99,13 @@ var OfficialAnnouncements = (function () {
     var feeds = (await load()).filter(Boolean);
     if (!container.isConnected) return;
     if (!feeds.length) {
-      status.textContent = '현재 공식 공고를 불러올 수 없어요. 아래 기존 지원사업 안내를 확인해 주세요.';
+      status.textContent = '최신 공식 공고를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.';
       return;
     }
-    status.textContent = feeds.map(function (feed) {
+    var cards = recommend(feeds, answers);
+    status.textContent = '조건에 맞는 공고 ' + cards.length + '건 · ' + feeds.map(function (feed) {
       return feed.name + ' ' + new Date(feed.updatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
     }).join(' · ') + ' 기준';
-    var cards = recommend(feeds, answers);
     if (!cards.length) append(container, 'p', '선택하신 지원 분야에 맞는 접수 중 공고가 없어요.');
     cards.forEach(function (row) {
       var card = append(container, 'article', '');
