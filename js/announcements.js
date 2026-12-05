@@ -1,0 +1,107 @@
+/* 공개 공고를 내려받고 설문 답변과의 비교는 브라우저에서 수행합니다. */
+var OfficialAnnouncements = (function () {
+  'use strict';
+  var base = 'https://raw.githubusercontent.com/shhan119-commits/gov-support-app/main/data/';
+  var sources = { bizinfo: '기업마당', kstartup: 'K-Startup' };
+  var purposeTerms = {
+    fund: /금융|융자|보증|자금|사업화/,
+    training: /교육|컨설팅|멘토링|자문/,
+    marketing: /판로|마케팅|내수|홍보|전시/,
+    digital: /디지털|스마트|온라인/,
+    export: /수출|해외|글로벌/,
+    tech: /기술|연구개발|실증|R&D/i,
+    hire: /인력|채용|고용/,
+    restart: /재도전|재창업|재기|채무/
+  };
+  var regionNames = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종',
+    '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+  var request;
+
+  function load() {
+    if (!request) {
+      request = Promise.all(Object.keys(sources).map(async function (id) {
+        try {
+          var response = await fetch(base + id + '.json', {
+            cache: 'no-cache', signal: AbortSignal.timeout(8000)
+          });
+          if (!response.ok) return null;
+          var data = await response.json();
+          if (!Array.isArray(data.items) || !Number.isFinite(Date.parse(data.updatedAt))) return null;
+          return { name: sources[id], updatedAt: data.updatedAt, items: data.items };
+        } catch (error) {
+          return null;
+        }
+      }));
+    }
+    return request;
+  }
+
+  function recommend(feeds, answers) {
+    var region = regionNames.find(function (name) { return answers.region.startsWith(name); });
+    var today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+    var ranked = [];
+    feeds.forEach(function (feed) {
+      feed.items.forEach(function (item) {
+        if (item.start > today || item.end < today || !item.url.startsWith('https://')) return;
+        var national = /전국/.test(item.region);
+        var regions = regionNames.filter(function (name) { return item.region.includes(name); });
+        if (region && regions.length && !national && !regions.includes(region)) return;
+        var reasons = [];
+        if (region && regions.includes(region)) reasons.push('사업장 지역 일치');
+        if (national) reasons.push('전국 대상');
+        var matched = answers.purposes.filter(function (purpose) {
+          return purposeTerms[purpose]?.test(item.category + ' ' + item.title);
+        });
+        matched.forEach(function (purpose) { reasons.push(MatchEngine.labels.purpose[purpose]); });
+        if (matched.length === 0) return;
+        ranked.push({ item: item, source: feed.name, reasons: reasons, score: matched.length * 3 + Number(regions.includes(region)) });
+      });
+    });
+    var seen = new Set();
+    return ranked.sort(function (a, b) {
+      return b.score - a.score || a.item.end.localeCompare(b.item.end);
+    }).filter(function (row) {
+      var key = row.item.title.replace(/[\s\p{P}]/gu, '') + row.item.end;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 10);
+  }
+
+  function append(parent, tag, value) {
+    var element = document.createElement(tag);
+    element.textContent = value;
+    parent.appendChild(element);
+    return element;
+  }
+
+  async function render(container, answers) {
+    append(container, 'h2', '접수 중인 공식 공고');
+    var status = append(container, 'p', '최신 공고를 확인하고 있어요.');
+    var feeds = (await load()).filter(Boolean);
+    if (!container.isConnected) return;
+    if (!feeds.length) {
+      status.textContent = '현재 공식 공고를 불러올 수 없어요. 아래 기존 지원사업 안내를 확인해 주세요.';
+      return;
+    }
+    status.textContent = feeds.map(function (feed) {
+      return feed.name + ' ' + new Date(feed.updatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+    }).join(' · ') + ' 기준';
+    var cards = recommend(feeds, answers);
+    if (!cards.length) append(container, 'p', '선택하신 지원 분야에 맞는 접수 중 공고가 없어요.');
+    cards.forEach(function (row) {
+      var card = append(container, 'article', '');
+      card.className = 'card';
+      append(card, 'h3', row.item.title);
+      append(card, 'p', row.source + ' · 마감 ' + row.item.end + ' · ' + row.reasons.join(', '));
+      var eligibility = [row.item.years, row.item.target].filter(Boolean).join(' · ');
+      append(card, 'p', eligibility ? '자격 확인 필요 · ' + eligibility : '자격 확인 필요');
+      var link = append(card, 'a', '공고 원문 보기');
+      link.href = row.item.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    });
+  }
+
+  return { render: render };
+})();
