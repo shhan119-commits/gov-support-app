@@ -1,5 +1,5 @@
 /* 오프라인 캐시 서비스 워커. 파일을 수정하면 CACHE 버전 값을 올려 주세요. */
-var CACHE = 'gov-support-v15';
+var CACHE = 'gov-support-v16';
 var ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,7 @@ self.addEventListener('activate', function (event) {
 
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then(function (cached) {
       if (cached) return cached;
