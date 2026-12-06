@@ -30,7 +30,7 @@ var OfficialAnnouncements = (function () {
         return /^\/web\/contents\/bizpbanc-(ongoing|deadline)\.do$/.test(url.pathname) &&
           /^\d+$/.test(url.searchParams.get('pbancSn') || '');
       }
-      return host === 'sbiz24.kr' && url.pathname === '/' && /^#\/pbanc\/\d+$/.test(url.hash);
+      return host === 'sbiz24.kr' && url.pathname === '/' && /^#\/(?:pbanc|lcgPbanc)\/\d+$/.test(url.hash);
     } catch (error) {
       return false;
     }
@@ -59,6 +59,8 @@ var OfficialAnnouncements = (function () {
     var ranked = [];
     feeds.forEach(function (feed) {
       feed.items.forEach(function (item) {
+        var checkedAge = Date.now() - Date.parse(item.verifiedAt);
+        if (!Number.isFinite(checkedAge) || checkedAge < -60000 || checkedAge > 24 * 60 * 60 * 1000) return;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(item.start) || !/^\d{4}-\d{2}-\d{2}$/.test(item.end) ||
             item.start > today || item.end < today || !isNoticeUrl(item.url)) return;
         var national = /전국/.test(item.region);
@@ -106,7 +108,7 @@ var OfficialAnnouncements = (function () {
     status.textContent = '조건에 맞는 공고 ' + cards.length + '건 · ' + feeds.map(function (feed) {
       return feed.name + ' ' + new Date(feed.updatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
     }).join(' · ') + ' 기준';
-    if (!cards.length) append(container, 'p', '선택하신 지원 분야에 맞는 접수 중 공고가 없어요.');
+    if (!cards.length) append(container, 'p', '선택하신 지원 분야에서 원문까지 확인된 접수 중 공고가 없어요.');
     cards.forEach(function (row) {
       var card = append(container, 'article', '');
       card.className = 'prog';
