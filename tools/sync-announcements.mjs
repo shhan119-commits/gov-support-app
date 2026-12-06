@@ -1,4 +1,6 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+
+import { verifyBatch } from './verify-notice.mjs';
 
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 const text = value => typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
@@ -126,8 +128,15 @@ sources.push(['sbiz24', '', sbiz24]);
 
 const outcomes = await Promise.allSettled(sources.map(async ([name, key, load]) => {
   const rows = await load(key.trim());
-  const items = rows.filter(row => row.title && row.url && row.start && row.start <= today && row.end >= today);
+  const candidates = rows.filter(row => row.title && row.url && row.start && row.start <= today && row.end >= today);
   const file = 'data/' + name + '.json';
+  let previous = [];
+  try {
+    const old = JSON.parse(await readFile(file,'utf8'));
+    if (Array.isArray(old.items)) previous = old.items;
+  } catch {}
+  const items = await verifyBatch(name, candidates, previous);
+  console.log(name + ': 원문 확인 ' + items.length + '/' + candidates.length + '건');
   await mkdir('data', { recursive: true });
   await writeFile(file + '.tmp', JSON.stringify({ updatedAt: new Date().toISOString(), items }) + '\n');
   await rename(file + '.tmp', file);
