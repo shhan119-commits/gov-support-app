@@ -1,5 +1,5 @@
 /* 오프라인 캐시 서비스 워커. 파일을 수정하면 CACHE 버전 값을 올려 주세요. */
-var CACHE = 'gov-support-v17';
+var CACHE = 'gov-support-v18';
 var ASSETS = [
   './',
   './index.html',
@@ -35,6 +35,7 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   if (new URL(event.request.url).origin !== self.location.origin) return;
+  if (new URL(event.request.url).pathname.indexOf('/ai-note/') !== -1) return; /* 복습 사이트는 캐시하지 않음 */
   event.respondWith(
     caches.match(event.request).then(function (cached) {
       if (cached) return cached;
