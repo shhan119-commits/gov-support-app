@@ -168,6 +168,13 @@
     try { localStorage.removeItem(STORE_KEY); localStorage.removeItem('gov-support-answers-v1'); } catch (e) { /* 무시 */ }
   }
 
+  function refreshStoredAnswerActions() {
+    var actions = document.getElementById('storedAnswerActions');
+    if (actions) actions.innerHTML = storeLoad()
+      ? '<button type="button" class="btn btn-ghost" data-action="clear-data">저장된 답변 삭제</button>'
+      : '';
+  }
+
   function focusHeading() {
     var h = view.querySelector('h1');
     if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: false }); }
@@ -213,7 +220,7 @@
         resumeHtml +
       '</div>' +
       '<p class="start-note">시·군·구는 생략할 수 있어요. 설문 답변은 기본 저장하지 않습니다.</p>' +
-      '<button class="btn btn-ghost" type="button" data-action="clear-data">이 기기에 저장된 답변 삭제</button>';
+      (saved ? '<button class="btn btn-ghost" type="button" data-action="clear-data">이 기기에 저장된 답변 삭제</button>' : '');
 
     scrollTop();
     focusHeading();
@@ -355,7 +362,7 @@
         '<div class="chips">' + chips + '</div>' +
       '</section>' +
       '<section id="official-announcements" aria-live="polite"></section>' +
-      '<section class="card" aria-label="답변 저장 선택"><label><input id="saveAnswers" type="checkbox"' + (saveEnabled ? ' checked' : '') + '> 이 기기에 답변을 7일 동안 저장하기 (선택)</label><p>매출 구간·연령·선택 특성을 포함합니다. 공용 기기에서는 선택하지 마세요. 선택하지 않으면 새로고침하거나 페이지를 닫을 때 답변이 사라집니다.</p><button type="button" class="btn btn-ghost" data-action="clear-data">저장된 답변 삭제</button><p id="privacyStatus" role="status"></p></section>' +
+      '<section class="card" aria-label="답변 저장 선택"><label><input id="saveAnswers" type="checkbox"' + (saveEnabled ? ' checked' : '') + '> 이 기기에 답변을 7일 동안 저장하기 (선택)</label><p>매출 구간·연령·선택 특성을 포함합니다. 공용 기기에서는 선택하지 마세요. 선택하지 않으면 새로고침하거나 페이지를 닫을 때 답변이 사라집니다.</p><div id="storedAnswerActions"></div><p id="privacyStatus" role="status"></p></section>' +
       '<section class="consult-box" aria-labelledby="ctitle">' +
         '<div class="consult-person">' +
           '<img src="assets/brand/hansangha.jpg" alt="재도전사관학교 한상하 교장" onerror="this.remove()">' +
@@ -373,6 +380,7 @@
 
     OfficialAnnouncements.render(document.getElementById('official-announcements'), a);
     storeSave(a);
+    refreshStoredAnswerActions();
     scrollTop();
     focusHeading();
   }
@@ -390,7 +398,7 @@
     var action = act.getAttribute('data-action');
 
     if (action === 'start') { saveEnabled = false; state.answers = {}; renderStep(0); return; }
-    if (action === 'clear-data') { storeClear(); var cb = document.getElementById('saveAnswers'); if (cb) cb.checked = false; var msg = document.getElementById('privacyStatus'); if (msg) msg.textContent = '저장된 답변을 삭제했습니다. 현재 화면의 답변은 저장하지 않습니다.'; else { renderIntro(); } return; }
+    if (action === 'clear-data') { storeClear(); var cb = document.getElementById('saveAnswers'); if (cb) cb.checked = false; var msg = document.getElementById('privacyStatus'); if (state.screen === 'result' && msg) { refreshStoredAnswerActions(); msg.textContent = '저장된 답변을 삭제했습니다. 현재 화면의 답변은 저장하지 않습니다.'; } else { renderIntro(); } return; }
     if (action === 'resume') {
       state.answers = storeLoad() || {};
       saveEnabled = Boolean(state.answers.region);
@@ -457,6 +465,7 @@
     if (e.target.id !== 'saveAnswers') return;
     saveEnabled = e.target.checked;
     if (saveEnabled) storeSave(state.answers); else storeClear();
+    refreshStoredAnswerActions();
     e.target.checked = saveEnabled;
     document.getElementById('privacyStatus').textContent = saveEnabled ? '이 기기에 7일간 저장했습니다.' : '답변을 저장하지 않습니다. 저장했던 답변도 삭제했습니다.';
   });
