@@ -2,9 +2,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 
 import { verifyBatch } from './verify-notice.mjs';
 
-const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
-const text = value => typeof value === 'string' ? value.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '';
-const date = value => text(value).match(/\b(\d{4})[-.]?(\d{2})[-.]?(\d{2})(?=\D|$)/)?.slice(1).join('-') || '';
+import { rules, plainText as text, parseDate as date, parseEndAt, publishable } from './notice-data.mjs';
+const today = rules.today();
 
 function officialLink(value, domain) {
   try {
@@ -38,7 +37,7 @@ async function bizinfo(key) {
     return {
       title: text(row.pblancNm || row.title),
       category: text(row.pldirSportRealmLclasCodeNm || row.lcategory),
-      region: text(row.hashTags),
+      region: text(row.hashtags || row.hashTags || row.areaNm || ''),
       target: text(row.trgetNm),
       start, end,
       url: officialLink(row.pblancUrl || row.link, 'bizinfo.go.kr')
@@ -69,6 +68,7 @@ async function kstartup(key) {
     years: text(row.biz_enyy),
     start: date(row.pbanc_rcpt_bgng_dt),
     end: date(row.pbanc_rcpt_end_dt),
+    endAt: parseEndAt(row.pbanc_rcpt_end_dt),
     url: officialLink(row.detl_pg_url, 'k-startup.go.kr')
   }));
 }
@@ -116,6 +116,7 @@ async function sbiz24() {
       target: text(row.rcrtTypeCdNm),
       start: date(row.rcptPd?.from),
       end: date(row.rcptPd?.to),
+      endAt: parseEndAt(row.rcptPd?.to),
       url: 'https://www.sbiz24.kr/#/pbanc/' + id
     }));
 }
@@ -135,14 +136,16 @@ const outcomes = await Promise.allSettled(sources.map(async ([name, key, load]) 
     const old = JSON.parse(await readFile(file,'utf8'));
     if (Array.isArray(old.items)) previous = old.items;
   } catch {}
-  const items = await verifyBatch(name, candidates, previous);
+  const verified = await verifyBatch(name, candidates, previous);
+  const items = publishable(verified);
+  if (candidates.length && !verified.length) throw new Error('후보 공고 전체 원문 확인 실패. 이전 데이터 유지');
   console.log(name + ': 원문 확인 ' + items.length + '/' + candidates.length + '건');
   await mkdir('data', { recursive: true });
-  await writeFile(file + '.tmp', JSON.stringify({ updatedAt: new Date().toISOString(), items }) + '\n');
+  await writeFile(file + '.tmp', JSON.stringify({ schemaVersion:2, updatedAt: new Date().toISOString(), items }) + '\n');
   await rename(file + '.tmp', file);
   console.log(name + ': ' + items.length + '건');
 }));
 outcomes.forEach((outcome, index) => {
   if (outcome.status === 'rejected') console.error(sources[index][0] + ': ' + outcome.reason.message);
 });
-if (outcomes.every(outcome => outcome.status === 'rejected')) process.exitCode = 1;
+if (outcomes.some(outcome => outcome.status === 'rejected')) process.exitCode = 1;

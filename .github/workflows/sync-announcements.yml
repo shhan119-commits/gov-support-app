@@ -1,5 +1,8 @@
 name: 정부지원사업 공고 갱신
 on:
+  push:
+    branches: [main]
+    paths: ['tools/**', 'js/matcher.js', '.github/workflows/sync-announcements.yml']
   workflow_dispatch:
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -18,11 +21,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node tools/sync-announcements.mjs
+      - name: 공고 처리 회귀 테스트
+        run: node --test tools/*.test.mjs
+      - id: collect
+        run: node tools/sync-announcements.mjs
         env:
           BIZINFO_API_KEY: ${{ secrets.BIZINFO_API_KEY }}
           KSTARTUP_API_KEY: ${{ secrets.KSTARTUP_API_KEY }}
       - name: 공개 공고 데이터 반영
+        if: ${{ always() && steps.collect.outcome != 'skipped' }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

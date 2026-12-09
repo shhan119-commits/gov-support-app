@@ -1,3 +1,4 @@
+import { detailMetadata } from './notice-data.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const hosts = { bizinfo: 'www.bizinfo.go.kr', kstartup: 'www.k-startup.go.kr', sbiz24: 'www.sbiz24.kr' };
@@ -29,7 +30,7 @@ async function read(url, init, request) {
   return response;
 }
 
-export async function verifyNotice(source, row, request = fetch) {
+export async function verifyDetail(source, row, request = fetch) {
   const id = noticeId(source, row.url);
   if (!id) return null;
   try {
@@ -42,7 +43,7 @@ export async function verifyNotice(source, row, request = fetch) {
       // The official detail view sends local-government notices to a distinct page.
       const route = detail.bizMngSeCd === '02' ? 'lcgPbanc' : detail.bizMngSeCd === '01' ? 'pbanc' : '';
       if (!route) return null;
-      return 'https://www.sbiz24.kr/#/' + route + '/' + id;
+      return { url:'https://www.sbiz24.kr/#/' + route + '/' + id, ...detailMetadata(source,detail) };
     }
     const candidates = [row.url];
     if (source === 'kstartup') {
@@ -60,21 +61,23 @@ export async function verifyNotice(source, row, request = fetch) {
       try {
         const response = await read(url, {}, request);
         const content = await response?.text();
-        if (content && (source === 'kstartup' ? titleTags(content,'h3') : titleTags(content,'h2')).some(t => matches(row.title,t))) return url;
+        if (content && (source === 'kstartup' ? titleTags(content,'h3') : titleTags(content,'h2')).some(t => matches(row.title,t))) return { url, ...detailMetadata(source,content) };
       } catch { /* Try the alternate official detail page. */ }
     }
   } catch { /* Never send users to an unverified notice. */ }
   return null;
 }
 
+export async function verifyNotice(source, row, request=fetch) { return (await verifyDetail(source,row,request))?.url || null; }
+
 const keyFor = (source, row) => [noticeId(source,row.url),normTitle(row.title),row.start,row.end].join('|');
 const recent = (iso, now) => {
   const age = now - Date.parse(iso);
-  return age >= 0 && age <= 24 * 60 * 60 * 1000;
+  return age >= 0 && age <= 60 * 60 * 1000;
 };
 
 export async function verifyBatch(source, rows, old, { request=fetch, now=Date.now(), wait=750 } = {}) {
-  const known = new Map(old.filter(row => recent(row.verifiedAt, now) && noticeId(source,row.url)).map(row => [keyFor(source,row),row]));
+  const known = new Map(old.filter(row => row.metadataVersion === 2 && recent(row.verifiedAt, now) && noticeId(source,row.url)).map(row => [keyFor(source,row),row]));
   const output = new Array(rows.length);
   let next = 0;
   async function worker() {
@@ -82,9 +85,9 @@ export async function verifyBatch(source, rows, old, { request=fetch, now=Date.n
       const i = next++;
       const row = rows[i];
       const cached = known.get(keyFor(source,row));
-      if (cached) { output[i] = {...row, url:cached.url, verifiedAt:cached.verifiedAt}; continue; }
-      const url = await verifyNotice(source,row,request);
-      if (url) output[i] = {...row, url, verifiedAt:new Date(now).toISOString()};
+      if (cached) { output[i] = {...row, ...cached}; continue; }
+      const detail = await verifyDetail(source,row,request);
+      if (detail) output[i] = {...row, ...detail, metadataVersion:2, verifiedAt:new Date(now).toISOString()};
       if (wait && next < rows.length) await sleep(wait);
     }
   }
