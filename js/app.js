@@ -6,7 +6,9 @@
 
   var view = document.getElementById('view');
   var restartBtn = document.getElementById('restartBtn');
-  var STORE_KEY = 'gov-support-answers-v1';
+  var STORE_KEY = 'gov-support-answers-v2';
+  var saveEnabled = false;
+  var SAVE_TTL = 7 * 86400000;
 
   var state = {
     screen: 'intro',   // intro | step | result
@@ -25,7 +27,7 @@
     {
       key: 'sigungu', type: 'text',
       q: '사업장이 있는 시·군·구는 어디인가요?',
-      help: '예: 천안시, 해운대구, 달성군. 정확하지 않으면 가까운 지역 이름을 적어 주세요.'
+      help: '예: 천안시, 해운대구, 달성군. 모르면 비워 두셔도 됩니다. 상세 주소는 입력하지 마세요.'
     },
     {
       key: 'status', type: 'single',
@@ -129,17 +131,41 @@
     });
   }
 
+  function cleanAnswers(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    var clean = {};
+    for (var step of STEPS) {
+      var value = data[step.key];
+      if (step.type === 'text') {
+        if (typeof value !== 'string' || !/^[가-힣\s]{0,20}$/.test(value)) return null;
+        clean[step.key] = value.trim();
+      } else if (step.type === 'multi') {
+        if (!Array.isArray(value) || !value.length || value.some(function (v) { return !step.options.some(function (o) { return o.v === v; }); })) return null;
+        clean[step.key] = [...new Set(value)];
+      } else {
+        if (!step.options.some(function (o) { return o.v === value; })) return null;
+        clean[step.key] = value;
+      }
+    }
+    return clean;
+  }
   function storeSave(data) {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) { /* 저장 불가 환경이면 무시 */ }
+    var clean = cleanAnswers(data);
+    if (!saveEnabled || !clean) return;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ expiresAt: Date.now() + SAVE_TTL, answers:clean })); } catch (e) { saveEnabled = false; }
   }
   function storeLoad() {
     try {
-      var raw = localStorage.getItem(STORE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) { return null; }
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (!saved || !Number.isFinite(saved.expiresAt) || saved.expiresAt <= Date.now() || saved.expiresAt > Date.now()+SAVE_TTL+60000) { storeClear(); return null; }
+      var clean = cleanAnswers(saved.answers);
+      if (!clean) storeClear();
+      return clean;
+    } catch (e) { storeClear(); return null; }
   }
   function storeClear() {
-    try { localStorage.removeItem(STORE_KEY); } catch (e) { /* 무시 */ }
+    saveEnabled = false;
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem('gov-support-answers-v1'); } catch (e) { /* 무시 */ }
   }
 
   function focusHeading() {
@@ -186,7 +212,8 @@
         '<button class="btn btn-primary" type="button" data-action="start">지금 시작하기</button>' +
         resumeHtml +
       '</div>' +
-      '<p class="start-note">질문에 답하지 않으면 다음 질문으로 넘어갈 수 없어요.</p>';
+      '<p class="start-note">시·군·구는 생략할 수 있어요. 설문 답변은 기본 저장하지 않습니다.</p>' +
+      '<button class="btn btn-ghost" type="button" data-action="clear-data">이 기기에 저장된 답변 삭제</button>';
 
     scrollTop();
     focusHeading();
@@ -239,8 +266,8 @@
       body +=
         '<div class="field">' +
           '<label for="fSigungu">시·군·구 이름</label>' +
-          '<input id="fSigungu" type="text" autocomplete="off" maxlength="12" placeholder="예: 천안시" value="' + esc(answer || '') + '">' +
-          '<p class="hint">두 글자 이상 입력해 주세요.</p>' +
+          '<input id="fSigungu" type="text" autocomplete="off" maxlength="20" placeholder="예: 천안시" value="' + esc(answer || '') + '">' +
+          '<p class="hint">시·군·구만 입력하거나 비워 두세요.</p>' +
         '</div>';
     }
 
@@ -296,7 +323,7 @@
 
     if (step.type === 'text') {
       var sg = (document.getElementById('fSigungu').value || '').trim();
-      if (sg.length < 2) { showError('시·군·구 이름을 두 글자 이상 입력해 주셔야 다음으로 넘어갈 수 있어요.', 'fSigungu'); return false; }
+      if (sg && !/^[가-힣\s]{2,20}$/.test(sg)) { showError('시·군·구 이름만 한글로 입력하거나 비워 두세요. 상세 주소·연락처는 입력하지 마세요.', 'fSigungu'); return false; }
       a[step.key] = sg;
       return true;
     }
@@ -328,6 +355,7 @@
         '<div class="chips">' + chips + '</div>' +
       '</section>' +
       '<section id="official-announcements" aria-live="polite"></section>' +
+      '<section class="card" aria-label="답변 저장 선택"><label><input id="saveAnswers" type="checkbox"' + (saveEnabled ? ' checked' : '') + '> 이 기기에 답변을 7일 동안 저장하기 (선택)</label><p>매출 구간·연령·선택 특성을 포함합니다. 공용 기기에서는 선택하지 마세요. 선택하지 않으면 새로고침하거나 페이지를 닫을 때 답변이 사라집니다.</p><button type="button" class="btn btn-ghost" data-action="clear-data">저장된 답변 삭제</button><p id="privacyStatus" role="status"></p></section>' +
       '<section class="consult-box" aria-labelledby="ctitle">' +
         '<div class="consult-person">' +
           '<img src="assets/brand/hansangha.jpg" alt="재도전사관학교 한상하 교장" onerror="this.remove()">' +
@@ -344,7 +372,7 @@
       '<p class="disclaimer">※ 이 결과는 입력하신 정보로 가능성을 보여 드리는 참고 자료입니다. 실제 신청 자격과 금액, 기간은 각 사업의 공고문과 담당기관에서 반드시 확인해 주세요.</p>';
 
     OfficialAnnouncements.render(document.getElementById('official-announcements'), a);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(a)); } catch (e) { /* 무시 */ }
+    storeSave(a);
     scrollTop();
     focusHeading();
   }
@@ -361,10 +389,11 @@
     if (!act) return;
     var action = act.getAttribute('data-action');
 
-    if (action === 'start') { state.answers = {}; renderStep(0); return; }
+    if (action === 'start') { saveEnabled = false; state.answers = {}; renderStep(0); return; }
+    if (action === 'clear-data') { storeClear(); var cb = document.getElementById('saveAnswers'); if (cb) cb.checked = false; var msg = document.getElementById('privacyStatus'); if (msg) msg.textContent = '저장된 답변을 삭제했습니다. 현재 화면의 답변은 저장하지 않습니다.'; else { renderIntro(); } return; }
     if (action === 'resume') {
       state.answers = storeLoad() || {};
-      delete state.answers.name; delete state.answers.phone; delete state.answers.agree;
+      saveEnabled = Boolean(state.answers.region);
       if (!state.answers.region) { renderIntro(); return; }
       renderResult(); return;
     }
@@ -424,19 +453,21 @@
     }
   }
 
+  view.addEventListener('change', function (e) {
+    if (e.target.id !== 'saveAnswers') return;
+    saveEnabled = e.target.checked;
+    if (saveEnabled) storeSave(state.answers); else storeClear();
+    e.target.checked = saveEnabled;
+    document.getElementById('privacyStatus').textContent = saveEnabled ? '이 기기에 7일간 저장했습니다.' : '답변을 저장하지 않습니다. 저장했던 답변도 삭제했습니다.';
+  });
+
   /* ---------- 시작 ---------- */
-  // 이전 버전에서 저장된 개인정보(성명·연락처·동의)가 있으면 지웁니다.
-  (function purgeOldPersonal() {
-    var old = storeLoad();
-    if (old && (old.name || old.phone || old.agree)) {
-      delete old.name; delete old.phone; delete old.agree;
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(old)); } catch (e) { /* 무시 */ }
-    }
-  })();
+  // 동의 없이 저장하던 구버전 답변을 삭제합니다.
+  try { localStorage.removeItem('gov-support-answers-v1'); } catch (e) {}
   renderIntro();
 
   // 오프라인 사용을 위한 서비스 워커 (http/https 환경에서만 등록)
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
-    try { navigator.serviceWorker.register('sw.js'); } catch (e) { /* 무시 */ }
+    navigator.serviceWorker.register('sw.js').then(function (registration) { registration.update().catch(function () {}); }).catch(function () {});
   }
 })();
