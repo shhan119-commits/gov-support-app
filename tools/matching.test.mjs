@@ -73,3 +73,16 @@ test('API 통신 실패·오래된 갱신·부분 실패를 구분',async()=>{
   const feeds=await ctx.OfficialAnnouncements.load(request,now);
   assert.equal(feeds.filter(f=>!f.error).length,1); assert.equal(feeds.filter(f=>f.error).length,2);
 });
+
+test('공개 검수: 연령 범위와 다른 선택 조건의 또는를 구분',()=>{
+  assert.equal(recommend([{...item,target:'공고일 기준 만 19~39세 대한민국 국적자, 예비 창업자 또는 창업 3년 이내 대표'}]).length,0);
+  assert.equal(recommend([{...item,target:'국내 대학생 또는 창업자로서 만 39세 이하인 청년'}]).length,0);
+  assert.equal(recommend([{...item,target:'만 19~39세 청년 및 중장년 소상공인'}]).length,1);
+});
+test('공개 검수: 전국 공급원 태그보다 지역 한정 지원 제목 우선',()=>{
+  assert.equal(recommend([{...item,region:'전국',title:'[경기도 중장년 최초 창업 지원] 교육사업'}]).length,0);
+  assert.equal(recommend([{...item,region:'전국',title:'[경남 중장년 창업 지원] 교육사업'}]).length,1);
+});
+test('공개 검수: 위탁기관 전용 모집은 일반 사업자 지원에서 제외',()=>{
+  assert.equal(recommend([{...item,target:'위탁기관',title:'스마트제조 역량교육 전문기관 모집'}]).length,0);
+});
