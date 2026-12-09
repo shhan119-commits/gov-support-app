@@ -74,6 +74,8 @@ var MatchEngine = (function () {
     var explicit = regions(meta), fromTitle = regions(prefix);
     var wanted = region(a.region), national = /전국/.test(meta);
     var listed = explicit.length ? explicit : fromTitle;
+    // 전국 태그가 붙어도 [경기도 ... 지원]처럼 지역 한정이 명시된 제목은 우선합니다.
+    if (fromTitle.length && /지원/.test(prefix)) { listed = fromTitle; national = false; }
     if (!national && wanted && listed.length && !listed.includes(wanted)) return null;
     if (!wanted) checks.push('사업장 시·도 확인 필요');
     else if (listed.includes(wanted)) reasons.push('사업장 시·도 일치');
@@ -89,6 +91,7 @@ var MatchEngine = (function () {
     if (districts.length && !a.sigungu) checks.push('대상 시·군·구 확인 필요');
     if (districts.length && a.sigungu) reasons.push('사업장 시·군·구 일치');
 
+    if (/^(?:위탁기관|수행기관|주관기관|전문기관|운영기관)$/.test(target.trim())) return null;
     var positive = target.split(/(?:※|□ 우대|우대 대상|제외 대상|신청 불가|신청불가)/)[0];
     var preExcluded = /예비창업자[^.。\n]*(?:신청\s*불가|제외)/.test(target) && !/예비창업자[^.。\n]*(?:제외|불가)[^.。\n]*지원/.test(target);
     var acceptsPre = /예비|일반인|누구나/.test(positive) && !preExcluded;
@@ -120,10 +123,12 @@ var MatchEngine = (function () {
     var minYear = positive.match(/(?:창업|업력|설립)[^\d]{0,12}(\d+)\s*년\s*(이상|초과)/);
     if (minYear && yearRange && yearRange[1] <= Number(minYear[1])) return null;
     if (minYear) checks.push('최소 업력 조건 원문 확인');
-    var ageRange = /및\s*중장년|또는|연령\s*제한\s*없/.test(positive) ? null : ranges.age[a.age], ageMax = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이하|미만)/), ageMin = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이상|초과)/);
+    var ageRange = /(?:청년.{0,12})?(?:및|또는)\s*중장년|연령\s*제한\s*없/.test(positive) ? null : ranges.age[a.age], ageMax = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이하|미만)/), ageMin = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이상|초과)/);
+    var ageBand = positive.match(/(?:만\s*)?(\d{2})\s*(?:세\s*)?[~～∼-]\s*(\d{2})\s*세/);
+    if (ageRange && ageBand && (ageRange[0] > +ageBand[2] || ageRange[1] < +ageBand[1])) return null;
     if (ageRange && ageMax && (ageRange[0] > +ageMax[1] || (ageRange[0] === +ageMax[1] && ageMax[2] === '미만'))) return null;
     if (ageRange && ageMin && (ageRange[1] < +ageMin[1] || (ageRange[1] === +ageMin[1] && ageMin[2] === '초과'))) return null;
-    if (ageMax || ageMin || /청년/.test(item.title + ' ' + positive)) checks.push('대표자 연령·기준일 확인 필요');
+    if (ageBand || ageMax || ageMin || /청년/.test(item.title + ' ' + positive)) checks.push('대표자 연령·기준일 확인 필요');
     var industries = { food:/음식점|음식업|외식업/, retail:/도소매업|소매업/, service:/서비스업/, tech:/제조업|제조기업/, build:/건설업|운송업/ };
     var industryOnly = positive.match(/(제조업|제조기업|음식점|음식업|외식업|도소매업|소매업|서비스업|건설업|운송업)\s*(?:만|전용|한정)/);
     if (industryOnly && a.industry !== 'other' && !industries[a.industry]?.test(industryOnly[1])) return null;
