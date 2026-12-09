@@ -35,7 +35,7 @@ test('선택 저장 7일 만료·허용 필드만 저장·삭제 후 비저장',
 });
 test('변조·만료 답변은 복구하지 않고 제거',()=>{
   for(const value of ['{broken',JSON.stringify({expiresAt:Date.now()-1,answers}),JSON.stringify({expiresAt:Date.now()+10000,answers:{...answers,region:'<script>'}})]) {
-    const app1=app({[key]:value});assert.equal(app1.stored.size,0);assert.ok(!app1.view.innerHTML.includes('지난번 결과 다시 보기'));
+    const app1=app({[key]:value});assert.equal(app1.stored.size,0);assert.ok(!app1.view.innerHTML.includes('지난번 결과 다시 보기'));assert.ok(!app1.view.innerHTML.includes('data-action="clear-data"'));
   }
 });
 test('저장 답변 복구 시 알 수 없는 개인정보 필드 제거',()=>{
@@ -46,4 +46,27 @@ test('저장 답변 복구 시 알 수 없는 개인정보 필드 제거',()=>{
 test('필수 입력 경고와 시군구 생략 지원',()=>{
   const app1=app();app1.click('start');app1.click('next');assert.ok(app1.el('err').textContent.includes('먼저 하나'));
   app1.pick('부산광역시');app1.click('next');app1.el('fSigungu').value='';app1.click('next');assert.ok(app1.view.innerHTML.includes('지금 사업 상태'));
+});
+
+test('시작 화면: 저장된 답변이 있을 때만 삭제 버튼 표시',()=>{
+  const empty=app();
+  assert.ok(!empty.view.innerHTML.includes('data-action="clear-data"'));
+  const saved=app({[key]:JSON.stringify({expiresAt:Date.now()+10000,answers})});
+  assert.ok(saved.view.innerHTML.includes('data-action="clear-data"'));
+  saved.click('clear-data');
+  assert.ok(!saved.view.innerHTML.includes('data-action="clear-data"'));
+  assert.equal(saved.stored.size,0);
+});
+test('결과 화면: 선택 저장 시 삭제 버튼 표시, 해제·삭제 시 제거',()=>{
+  const current=app();current.complete();
+  const actions=current.el('storedAnswerActions');
+  assert.equal(actions.innerHTML,'');
+  current.change(true);
+  assert.ok(actions.innerHTML.includes('data-action="clear-data"'));
+  current.change(false);
+  assert.equal(actions.innerHTML,'');
+  current.change(true);current.click('clear-data');
+  assert.equal(actions.innerHTML,'');
+  assert.equal(current.el('saveAnswers').checked,false);
+  assert.equal(current.stored.size,0);
 });
