@@ -26,7 +26,7 @@ var OfficialAnnouncements = (function () {
     var ranked = [];
     feeds.filter(function (f) { return !f.error; }).forEach(function (feed) {
       feed.items.forEach(function (item) {
-        if (typeof item.title !== 'string' || !item.title.trim() || !MatchEngine.isOpen(item,now) || !MatchEngine.recent(item.verifiedAt,now,MatchEngine.DAY)) return;
+        if (!item || typeof item.title !== 'string' || !item.title.trim() || !MatchEngine.isOpen(item,now) || !MatchEngine.recent(item.verifiedAt,now,MatchEngine.DAY)) return;
         var matched = (answers.purposes || []).filter(function (p) { return terms[p]?.test(item.category + ' ' + item.title); });
         if (!matched.length) return;
         var eligible = MatchEngine.eligibility(item,answers);
@@ -60,6 +60,7 @@ var OfficialAnnouncements = (function () {
     feeds.forEach(function (f) {
       append(container,'p',f.name + ': ' + (f.error ? '확인 실패 · 24시간이 지난 데이터는 표시하지 않음' : new Date(f.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 수집' + (f.stale ? ' · 갱신 지연 (2시간 초과)' : '')));
     });
+    if (!good.length) return;
     var cards = recommend(good,answers);
     append(container,'p','신청 검토 후보 ' + cards.length + '건 · 마감·미접수·확인 기한 초과 공고 제외');
     if (good.length && !cards.length) append(container,'p','선택 조건에서 확인된 공고가 없어요. 모든 기관의 전체 공고를 뜻하지는 않습니다.');
