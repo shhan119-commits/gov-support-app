@@ -32,7 +32,7 @@ test('Sbiz24 matches both identifier and title, selects institution route',async
 });
 test('expired or changed metadata cannot reuse verification',async()=>{
   const now=Date.parse('2026-12-05T12:00:00Z');
-  const old=[{...b,start:'2026-12-01',end:'2026-12-10',verifiedAt:'2026-12-05T11:00:00Z'}];
+  const old=[{...b,start:'2026-12-01',end:'2026-12-10',verifiedAt:'2026-12-05T11:00:00Z',metadataVersion:2}];
   let attempts=0;
   const request=async()=>{ attempts++; return new Response('<h2>목록</h2>'); };
   assert.equal((await verifyBatch('bizinfo',old,old,{request,now,wait:0})).length,1);
@@ -45,7 +45,7 @@ test('result screen renders only verified detail links from every source',async(
   const {readFile}=await import('node:fs/promises');
   const {runInNewContext}=await import('node:vm');
   const now=new Date().toISOString();
-  const seed={region:'부산',category:'교육',start:'2000-01-01',end:'2099-01-01',verifiedAt:now};
+  const seed={target:'예비창업자 및 소상공인',region:'부산',category:'교육',start:'2000-01-01',end:'2099-01-01',verifiedAt:now};
   const rows={bizinfo:[b],kstartup:[k],sbiz24:[{...s,url:s.url.replace('pbanc','lcgPbanc')}]};
   for(const id of Object.keys(rows)){
     rows[id] = [{...seed,...rows[id][0]},
@@ -53,12 +53,12 @@ test('result screen renders only verified detail links from every source',async(
       {...seed,...rows[id][0],title:'기한 지난 공고',end:'2000-01-01'},
       {...seed,...rows[id][0],title:'기관 홈',url:'https://www.sbiz24.kr/'}];
   }
-  const el=(tag)=>({tag,children:[],appendChild(x){this.children.push(x);}});
+  const el=(tag)=>({tag,children:[],appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){}});
   const root=el('main'); root.isConnected=true;
-  const ctx={URL,Date,AbortSignal,document:{createElement:el},MatchEngine:{labels:{purpose:{training:'교육'}}},
+  const ctx={URL,Date,AbortSignal,document:{createElement:el},MatchEngine:(await import('node:module')).createRequire(import.meta.url)('../js/matcher.js'),
     fetch:async url=>Response.json({updatedAt:now,items:rows[url.split('/').at(-1).split('.')[0]]})};
   runInNewContext(await readFile('js/announcements.js','utf8'),ctx);
-  await ctx.OfficialAnnouncements.render(root,{region:'부산광역시',purposes:['training']});
+  await ctx.OfficialAnnouncements.render(root,{region:'부산광역시',status:'run',purposes:['training']});
   const rendered=root.children.filter(x=>x.tag==='article').map(x=>x.children.find(e=>e.tag==='a').href).sort();
   assert.deepEqual(rendered,Object.values(rows).map(x=>x[0].url).sort());
 });
