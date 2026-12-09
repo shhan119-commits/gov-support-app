@@ -13,7 +13,7 @@ var OfficialAnnouncements = (function () {
     request = request || fetch; now = now == null ? Date.now() : now;
     return Promise.all(Object.keys(sources).map(async function (id) {
       try {
-        var response = await request(base + id + '.json', { cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(12000) });
+        var response = await request(base + id + '.json?v=' + now, { cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(12000) });
         if (!response.ok) throw new Error('응답 오류');
         var data = await response.json();
         if (!Array.isArray(data.items) || !MatchEngine.recent(data.updatedAt,now,MatchEngine.DAY)) throw new Error('갱신 지연');
