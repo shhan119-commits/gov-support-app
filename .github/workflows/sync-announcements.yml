@@ -2,7 +2,7 @@ name: 정부지원사업 공고 갱신
 on:
   push:
     branches: [main]
-    paths: ['tools/**', 'js/matcher.js', '.github/workflows/sync-announcements.yml']
+    paths: ['tools/**', 'js/**', 'sw.js', 'index.html', '.github/workflows/sync-announcements.yml']
   workflow_dispatch:
   schedule:
     - cron: '7,22,37,52 * * * *'
