@@ -69,27 +69,41 @@ var MatchEngine = (function () {
   function eligibility(item, a) {
     var reasons = [], checks = [];
     var meta = String(item.region || '');
+    var target = String(item.target || '');
+    var relocation = /전입|이전\s*(?:예정|가능)/.test(target);
+    var localClauses = target.match(/[가-힣]+(?:\s+[가-힣]{2,12}[시군구])?\s*(?:내에?\s+|관내\s*)?(?:소재|관내)/g) || [];
+    var targetRegions = regions(localClauses.join(' '));
     // 지역 태그가 누락된 공급원은 공고명 선두의 [지역]을 보조 근거로 사용합니다.
     var prefix = (String(item.title || '').match(/^\s*\[([^\]]+)\]/) || [,''])[1];
     var explicit = regions(meta), fromTitle = regions(prefix);
     var wanted = region(a.region), national = /전국/.test(meta);
     var listed = explicit.length ? explicit : fromTitle;
-    // 전국 태그가 붙어도 [경기도 ... 지원]처럼 지역 한정이 명시된 제목은 우선합니다.
-    if (fromTitle.length && /지원/.test(prefix)) { listed = fromTitle; national = false; }
-    if (!national && wanted && listed.length && !listed.includes(wanted)) return null;
+    var titleRegionOnly = fromTitle.length === 1 && aliases[fromTitle[0]].includes(prefix.trim());
+    if (fromTitle.length && (/지원/.test(prefix) || titleRegionOnly)) {
+      listed = fromTitle;
+      national = false;
+    }
+    if (targetRegions.length && !/전국/.test(target)) {
+      listed = targetRegions;
+      national = false;
+    }
     if (!wanted) checks.push('사업장 시·도 확인 필요');
-    else if (listed.includes(wanted)) reasons.push('사업장 시·도 일치');
     else if (national) reasons.push('전국 대상');
+    else if (listed.includes(wanted)) reasons.push('사업장 시·도 일치');
+    else if (listed.length && relocation) checks.push('사업장 이전·전입 요건 확인 필요');
+    else if (listed.length) return null;
     else checks.push('공고의 대상 지역 확인 필요');
     // 제목이나 대상의 명시적인 시·군·구 한정 조건만 비교합니다.
-    var target = String(item.target || '');
     var areaText = meta + ' ' + prefix;
     var restricted = target.match(/([가-힣]{2,8}[시군구])\s*(?:관내|소재|내에?\s*(?:소재|사업장))/g) || [];
     areaText += ' ' + restricted.join(' ');
     var districts = (areaText.match(/[가-힣]{2,8}[시군구](?=\s|,|·|$|관내|소재)/g) || []).filter(function (v) { return !regions(v).length && !/광역시|특별시|특별자치시/.test(v); });
-    if (districts.length && a.sigungu && !/전입|이전\s*예정|이전\s*가능/.test(target) && !districts.some(function (v) { return district(v) === district(a.sigungu); })) return null;
-    if (districts.length && !a.sigungu) checks.push('대상 시·군·구 확인 필요');
-    if (districts.length && a.sigungu) reasons.push('사업장 시·군·구 일치');
+    if (districts.length) {
+      if (!a.sigungu) checks.push('대상 시·군·구 확인 필요');
+      else if (districts.some(function (v) { return district(v) === district(a.sigungu); })) reasons.push('사업장 시·군·구 일치');
+      else if (relocation) checks.push('시·군·구 이전·전입 허용 여부 확인');
+      else return null;
+    }
 
     if (/^(?:위탁기관|수행기관|주관기관|전문기관|운영기관)$/.test(target.trim())) return null;
     var positive = target.split(/(?:※|□ 우대|우대 대상|제외 대상|신청 불가|신청불가)/)[0];
@@ -100,6 +114,8 @@ var MatchEngine = (function () {
     if (a.status === 'run' && preOnly && !/기창업|창업기업|사업자/.test(positive.replace(/예비창업자/g,''))) return null;
     if (a.status !== 'run' && (preExcluded || (acceptsRun && !acceptsPre && !/폐업|재창업|재도전/.test(positive)))) return null;
     if (!target) checks.push('신청 대상 정보 미제공');
+    else if (a.status === 'run' && acceptsRun) reasons.push('운영 중인 사업자 대상');
+    else if (a.status === 'pre' && acceptsPre) reasons.push('예비창업자 신청 가능 문구 확인');
     else checks.push('사업 상태와 세부 신청·제외 조건은 원문 확인');
     if (/재창업자\s*(?:만|전용|대상)|폐업\s*경험[자이].*대상/.test(positive) && !(a.traits || []).includes('closed') && a.status !== 're') return null;
     for (var pair of [['female',/여성(?:기업|대표|창업자)\s*(?:만|대상|전용|한정)/],['disabled',/장애인(?:기업|창업자)?\s*(?:만|대상|전용|한정)/]]) {
@@ -123,15 +139,41 @@ var MatchEngine = (function () {
     var minYear = positive.match(/(?:창업|업력|설립)[^\d]{0,12}(\d+)\s*년\s*(이상|초과)/);
     if (minYear && yearRange && yearRange[1] <= Number(minYear[1])) return null;
     if (minYear) checks.push('최소 업력 조건 원문 확인');
-    var ageRange = /(?:청년.{0,12})?(?:및|또는)\s*중장년|연령\s*제한\s*없/.test(positive) ? null : ranges.age[a.age], ageMax = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이하|미만)/), ageMin = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이상|초과)/);
-    var ageBand = positive.match(/(?:만\s*)?(\d{2})\s*(?:세\s*)?[~～∼-]\s*(\d{2})\s*세/);
-    if (ageRange && ageBand && (ageRange[0] > +ageBand[2] || ageRange[1] < +ageBand[1])) return null;
-    if (ageRange && ageMax && (ageRange[0] > +ageMax[1] || (ageRange[0] === +ageMax[1] && ageMax[2] === '미만'))) return null;
-    if (ageRange && ageMin && (ageRange[1] < +ageMin[1] || (ageRange[1] === +ageMin[1] && ageMin[2] === '초과'))) return null;
-    if (ageBand || ageMax || ageMin || /청년/.test(item.title + ' ' + positive)) checks.push('대표자 연령·기준일 확인 필요');
-    var industries = { food:/음식점|음식업|외식업/, retail:/도소매업|소매업/, service:/서비스업/, tech:/제조업|제조기업/, build:/건설업|운송업/ };
-    var industryOnly = positive.match(/(제조업|제조기업|음식점|음식업|외식업|도소매업|소매업|서비스업|건설업|운송업)\s*(?:만|전용|한정)/);
-    if (industryOnly && a.industry !== 'other' && !industries[a.industry]?.test(industryOnly[1])) return null;
+    var ageRange = ranges.age[a.age];
+    var ageMax = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이하|미만)/);
+    var ageMin = positive.match(/(?:만\s*)?(\d{2})\s*세\s*(이상|초과)/);
+    var ageBand = positive.match(/(?:만\s*)?(\d{2})\s*(?:세\s*)?[~～∼-]\s*(?:만\s*)?(\d{2})\s*세/);
+    var hasAgeCondition = ageBand || ageMax || ageMin;
+    var separateAgeTracks = /(?:및|또는)\s*중장년|연령\s*제한\s*없/.test(positive) ||
+      (positive.match(/\d{2}\s*세\s*(?:이하|미만|이상|초과)/g) || []).length > 2;
+    if (hasAgeCondition && ageRange && !separateAgeTracks) {
+      var minAge = Math.max(ageBand ? +ageBand[1] : 0, ageMin ? +ageMin[1] + Number(ageMin[2] === '초과') : 0);
+      var maxAge = Math.min(ageBand ? +ageBand[2] : Infinity, ageMax ? +ageMax[1] - Number(ageMax[2] === '미만') : Infinity);
+      if (minAge > maxAge) checks.push('연령 조건이 나뉘어 있어 해당 유형 확인 필요');
+      else if (ageRange[0] > maxAge || ageRange[1] < minAge) return null;
+      else if (ageRange[0] >= minAge && ageRange[1] <= maxAge) reasons.push('입력한 연령 구간이 공고 기준에 포함');
+      else checks.push('입력 연령 구간의 일부만 해당 · 실제 만 나이와 기준일 확인');
+    } else if (hasAgeCondition || /청년|중장년/.test(item.title + ' ' + positive)) {
+      checks.push('대표자 연령과 신청 유형 확인 필요');
+    }
+
+    // Treat a clear industry restriction differently from a topical mention.
+    var industries = {
+      food:/음식점|음식업|외식업|카페/, retail:/도소매업|도매업|소매업|전자상거래업|통신판매업/,
+      service:/서비스업|숙박업|미용업|교육업/, tech:/제조업|제조기업|정보통신업|소프트웨어업/,
+      build:/건설업|운송업|운수업/
+    };
+    var industryWord = '제조업|제조기업|음식점|음식업|외식업|카페|도소매업|도매업|소매업|전자상거래업|통신판매업|서비스업|숙박업|미용업|교육업|정보통신업|소프트웨어업|건설업|운송업|운수업';
+    var listPattern = '(?:' + industryWord + ')(?:\\s*(?:[,·ㆍ/]|및|또는)\\s*(?:' + industryWord + '))*';
+    var industryOnly = positive.match(new RegExp('(' + listPattern + ')\\s*(?:만(?=\\s|$|신청|지원)|전용|한정)'));
+    var industryTarget = positive.match(new RegExp('(?:지원\\s*대상|대상\\s*업종|신청\\s*대상)\\s*[:：]\\s*(' + listPattern + ')'));
+    var industry = industries[a.industry];
+    if (industryOnly && industry && !industry.test(industryOnly[1])) return null;
+    if ((industryOnly || industryTarget) && industry?.test((industryOnly || industryTarget)[1])) {
+      reasons.push('선택 업종이 공고의 대상 업종에 포함');
+    } else if (industryOnly || industryTarget) {
+      checks.push('세부 업종 코드와 지원 범위 확인 필요');
+    }
     var revenueRange = { none:[0,0], under1:[0,10000], '1-5':[10000,50000], over5:[50000,Infinity] }[a.revenue];
     var revenueCap = positive.match(/(?:연\s*매출|매출액)\s*(?:이|은|이\s*|기준\s*)?(\d+(?:\.\d+)?)\s*(억\s*원|만\s*원)\s*(이하|미만)/);
     if (revenueCap && revenueRange) {
