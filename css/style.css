@@ -392,3 +392,74 @@ details ul { margin: 4px 0 0; padding-left: 22px; font-size: 17px; }
 .notice b { color: var(--navy); }
 
 .deadline { margin: 0 0 10px; display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-ink); font-size: 16px; font-weight: 700; }
+
+/* Keep the current question and its navigation in the visible viewport. */
+.app[data-screen="step"] {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+.app[data-screen="step"] .topbar {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 4px) 12px 4px;
+}
+.app[data-screen="step"] .brand-pill img {
+  height: 30px;
+  max-width: min(45vw, 190px);
+  object-fit: contain;
+}
+.app[data-screen="step"] .ghost-btn {
+  padding: 4px 10px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.app[data-screen="step"] .footer { display: none; }
+.app[data-screen="step"] .view {
+  display: flex;
+  min-height: 0;
+  padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.app[data-screen="step"] .card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(10px, 2.4vw, 18px);
+}
+.app[data-screen="step"] .progress-row { font-size: 14px; }
+.app[data-screen="step"] .bar { flex: none; height: 6px; margin: 4px 0 8px; }
+.app[data-screen="step"] h1.q { font-size: clamp(19px, 5vw, 27px); margin: 0 0 6px; }
+.app[data-screen="step"] .help { font-size: 14px; line-height: 1.45; margin: 0 0 6px; }
+.step-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+.step-content .options { gap: 6px; }
+.step-content .options.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.step-content .opt,
+.step-content .options.grid .opt {
+  min-height: 44px;
+  padding: 5px 8px;
+  gap: 8px;
+  font-size: clamp(14px, 4vw, 18px);
+  line-height: 1.3;
+}
+.step-content .opt small { font-size: 13px; line-height: 1.35; }
+.step-content .opt .mark { flex-basis: 22px; width: 22px; height: 22px; font-size: 13px; }
+.step-content .field { margin-top: 4px; }
+.app[data-screen="step"] .error { min-height: 0; margin: 3px 0 0; font-size: 14px; }
+.app[data-screen="step"] .error:empty { margin: 0; }
+.app[data-screen="step"] .nav { flex: none; margin-top: 6px; }
+.app[data-screen="step"] .nav .btn { min-height: 44px; padding: 6px 8px; font-size: 16px; }
+@media (max-height: 330px) {
+  .app[data-screen="step"] .view { overflow-y: auto; }
+  .app[data-screen="step"] .card { min-height: min-content; }
+  .step-content { flex: none; overflow-y: visible; }
+}
