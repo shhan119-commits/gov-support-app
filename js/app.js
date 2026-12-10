@@ -249,7 +249,9 @@
   }
 
   /* ---------- 질문 화면 ---------- */
-  function renderStep(i) {
+  function renderStep(i, selectedValue) {
+    var previousContent = selectedValue !== undefined ? view.querySelector('.step-content') : null;
+    var previousScroll = previousContent ? previousContent.scrollTop : 0;
     state.screen = 'step';
     setScreenLayout('step');
     state.step = i;
@@ -303,8 +305,20 @@
         '</div>' +
       '</section>';
 
-    scrollTop();
-    focusHeading();
+    if (previousContent) {
+      var content = view.querySelector('.step-content');
+      var options = content.querySelectorAll('.opt');
+      for (var option of options) {
+        if (option.dataset.v === selectedValue) {
+          option.focus({ preventScroll: true });
+          break;
+        }
+      }
+      content.scrollTop = previousScroll;
+    } else {
+      scrollTop();
+      focusHeading();
+    }
   }
 
   function optionHtml(o, on, multi) {
@@ -450,7 +464,7 @@
 
     if (step.type === 'single') {
       state.answers[step.key] = v;
-      updateOptionSelection([v]);
+      renderStep(state.step, v);
       return;
     }
 
@@ -465,18 +479,8 @@
         list.push(v);
       }
       state.answers[step.key] = list;
-      updateOptionSelection(list);
+      renderStep(state.step, v);
     }
-  }
-
-  function updateOptionSelection(values) {
-    view.querySelectorAll('.opt').forEach(function (option) {
-      var selected = values.indexOf(option.dataset.v) >= 0;
-      option.classList.toggle('on', selected);
-      option.setAttribute('aria-checked', String(selected));
-      option.querySelector('.mark').textContent = selected ? '✓' : '';
-    });
-    showError('');
   }
 
   view.addEventListener('change', function (e) {
