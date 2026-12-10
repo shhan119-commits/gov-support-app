@@ -4,11 +4,48 @@ var OfficialAnnouncements = (function () {
   var base = 'https://raw.githubusercontent.com/shhan119-commits/gov-support-app/main/data/';
   var sources = { sbiz24:'소상공인24', bizinfo:'기업마당', kstartup:'K-Startup' };
   var terms = {
-    fund:/금융|융자|보증|자금|사업화/, training:/교육|컨설팅|멘토링|자문|특강|설명회/,
-    marketing:/판로|마케팅|내수|홍보|전시/, digital:/디지털|스마트|온라인|인공지능|\bAI\b/i,
-    export:/수출|해외|글로벌/, tech:/기술|연구개발|실증|시제품|R&D/i,
-    hire:/인력|채용|고용/, restart:/재도전|재창업|재기|채무|폐업/
+    fund:/정책자금|경영안정자금|시설자금|운전자금|금융지원|융자|대출|신용보증|특례보증|보증료/,
+    training:/교육(?!부|청|기관|장비|환경|시스템)|컨설팅|멘토링|실무\s*연수|특강|아카데미/,
+    marketing:/판로|마케팅|홍보\s*지원|온라인\s*(?:판매|입점)|쇼핑몰\s*(?:판매|입점)|내수/,
+    digital:/디지털\s*(?:전환|교육|역량|컨설팅)|AI\s*(?:활용|교육|도입)|인공지능\s*(?:활용|교육|도입)|스마트\s*(?:상점|공장)|키오스크|업무\s*자동화|온라인\s*쇼핑몰\s*(?:통합\s*)?관리\s*시스템/i,
+    export:/수출|해외\s*(?:진출|판로|시장|전시|인증)|해외진출|수출컨소시엄/,
+    tech:/기술\s*(?:개발|지원|사업화)|연구\s*개발|시제품|제품\s*실증|R\s*&\s*D/i,
+    hire:/채용\s*(?:지원|장려)|고용\s*(?:지원|장려|유지)|인건비\s*지원|일자리\s*창출/,
+    restart:/희망리턴패키지|재도전|재창업|재기|채무\s*(?:조정|정리)|폐업\s*(?:지원|정리)/
   };
+
+  function purposeMatches(item,selected) {
+    var title = item.title;
+    var category = String(item.category || '').replace(/소상공인24 미접수 사업 공고게시 전용/g,'');
+    // These announcements recruit providers, staff or audiences for an event.
+    if (/(?:수행기관|운영기관|위탁기관|전문기관|공급기업|강사|평가위원|심사위원)\s*(?:(?:공개|추가|신규|선정)\s*)?(?:선정|모집)|(?:성과|사례)\s*공유회|채용\s*공고|수요\s*조사|가맹점\s*자격\s*확인/.test(title)) return [];
+    var exportNotice = category.trim() === '수출' || terms.export.test(title);
+    var spaceNotice = /입주\s*(?:기업|업체|모집|공간)|입주(?:할|를 희망)|시설\s*[ㆍ·]\s*공간\s*[ㆍ·]\s*보육/.test(title + ' ' + category);
+    return selected.filter(function (p) {
+      if (exportNotice && (p === 'marketing' || p === 'digital' || p === 'tech') && !selected.includes('export')) return false;
+      if (spaceNotice) return terms[p]?.test(title) && /교육생\s*모집|컨설팅\s*지원|기술개발\s*지원/.test(title);
+      return terms[p]?.test(category + ' ' + title);
+    });
+  }
+
+  function audienceFits(item, answers) {
+    var sector = answers.industry;
+    var target = String(item.target || '').split(/※|우대 대상|제외 대상|지원\s*제외/)[0];
+    var targetParts = target.split('☞');
+    var applicant = targetParts.length > 1 ? targetParts.slice(1).join(' ') : target;
+    var operatorTarget = /^(?:(?:대학(?:교)?|연구기관|비영리법인|지자체|공공기관|교육기관|협회)(?:\s*(?:및|또는|[,ㆍ·/])\s*)?)+$/;
+    if (operatorTarget.test(applicant.trim()) || /(?:기관|대학)\s*(?:만 신청|전용|한정)/.test(applicant)) return false;
+    var title = item.title;
+    var foodOrShop = sector === 'food' || sector === 'retail' || sector === 'service';
+    // Technology used in a shop is distinct from programs for technology producers.
+    var industrialTitle = /스마트\s*공장|스마트제조|소공인\s*특화\s*지원\s*센터|소공인\s*집적지|제조\s*공정|자동차\s*(?:부품|대체부품)|공정\s*자동화|산업용\s*로봇|도축장|집유장/;
+    var industrialApplicant = /제조\s*(?:업체|기업|소공인|사업자)|제조업\s*(?:영위|분야|사업자)|도축업|집유업|뿌리\s*기업/;
+    var specialistApplicant = /(?:디지털\s*헬스케어|의료기기|반도체|바이오|전기장비|자동차\s*부품|인공지능)\s*(?:분야|관련|기반)?\s*(?:중소|창업)?\s*(?:기업|업체|제조)/;
+    if (foodOrShop && (industrialTitle.test(title) || industrialApplicant.test(applicant) || specialistApplicant.test(applicant))) {
+      return /(?:음식점|카페|외식업|소매업|서비스업|소상공인\s*전체)\s*(?:도\s*신청|포함|또는|및)/.test(applicant);
+    }
+    return true;
+  }
   async function load(request, now) {
     request = request || fetch; now = now == null ? Date.now() : now;
     return Promise.all(Object.keys(sources).map(async function (id) {
@@ -27,10 +64,10 @@ var OfficialAnnouncements = (function () {
     feeds.filter(function (f) { return !f.error; }).forEach(function (feed) {
       feed.items.forEach(function (item) {
         if (!item || typeof item.title !== 'string' || !item.title.trim() || !MatchEngine.isOpen(item,now) || !MatchEngine.recent(item.verifiedAt,now,MatchEngine.DAY)) return;
-        var matched = (answers.purposes || []).filter(function (p) { return terms[p]?.test(item.category + ' ' + item.title); });
+        var matched = purposeMatches(item,answers.purposes || []);
         if (!matched.length) return;
         var eligible = MatchEngine.eligibility(item,answers);
-        if (!eligible) return;
+        if (!eligible || !audienceFits(item,answers)) return;
         ranked.push({ item:item, source:feed.name, reasons:eligible.reasons.concat(matched.map(function (p) { return MatchEngine.labels.purpose[p]; })),
           checks:eligible.checks, stale:feed.stale, score:matched.length*3 + eligible.reasons.length });
       });
