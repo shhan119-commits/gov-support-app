@@ -60,5 +60,9 @@ test('result screen renders only verified detail links from every source',async(
   runInNewContext(await readFile('js/announcements.js','utf8'),ctx);
   await ctx.OfficialAnnouncements.render(root,{region:'부산광역시',status:'run',purposes:['training']});
   const rendered=root.children.filter(x=>x.tag==='article').map(x=>x.children.find(e=>e.tag==='a').href).sort();
-  assert.deepEqual(rendered,Object.values(rows).map(x=>x[0].url).sort());
+  assert.deepEqual(rendered,[rows.bizinfo[0].url,rows.kstartup[0].url].sort());
+
+  await ctx.OfficialAnnouncements.render(root,{region:'부산광역시',status:'run',purposes:['training','digital']});
+  const combined=root.children.filter(x=>x.tag==='article').map(x=>x.children.find(e=>e.tag==='a').href).sort();
+  assert.deepEqual(combined,Object.values(rows).map(x=>x[0].url).sort());
 });
