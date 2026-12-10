@@ -189,6 +189,7 @@
   /* ---------- 시작 화면 ---------- */
   function renderIntro() {
     state.screen = 'intro';
+    view.parentElement.dataset.screen = 'intro';
     setRestartVisible(false);
     var saved = storeLoad();
     var resumeHtml = saved && saved.region
@@ -245,6 +246,7 @@
   /* ---------- 질문 화면 ---------- */
   function renderStep(i) {
     state.screen = 'step';
+    view.parentElement.dataset.screen = 'step';
     state.step = i;
     setRestartVisible(true);
 
@@ -288,7 +290,7 @@
           '<i style="--p:' + pct + '%"></i></div>' +
         '<h1 class="q" id="qtitle">' + esc(step.q) + '</h1>' +
         (step.help ? '<p class="help">' + esc(step.help) + '</p>' : '') +
-        body +
+        '<div class="step-content">' + body + '</div>' +
         '<p class="error" id="err" role="alert"></p>' +
         '<div class="nav">' +
           '<button class="btn btn-ghost" type="button" data-action="prev">이전</button>' +
@@ -349,6 +351,7 @@
   /* ---------- 결과 화면 ---------- */
   function renderResult() {
     state.screen = 'result';
+    view.parentElement.dataset.screen = 'result';
     setRestartVisible(true);
 
     var a = state.answers;
@@ -442,7 +445,7 @@
 
     if (step.type === 'single') {
       state.answers[step.key] = v;
-      renderStep(state.step);
+      updateOptionSelection([v]);
       return;
     }
 
@@ -457,8 +460,18 @@
         list.push(v);
       }
       state.answers[step.key] = list;
-      renderStep(state.step);
+      updateOptionSelection(list);
     }
+  }
+
+  function updateOptionSelection(values) {
+    view.querySelectorAll('.opt').forEach(function (option) {
+      var selected = values.indexOf(option.dataset.v) >= 0;
+      option.classList.toggle('on', selected);
+      option.setAttribute('aria-checked', String(selected));
+      option.querySelector('.mark').textContent = selected ? '✓' : '';
+    });
+    showError('');
   }
 
   view.addEventListener('change', function (e) {
