@@ -22,19 +22,44 @@ var OfficialAnnouncements = (function () {
     return /수출\s*(?:바우처|컨소시엄|상담회|보험료|물류비|지원사업|기업\s*(?:대상|전용))|(?:해외\s*(?:진출|시장\s*개척|판로\s*개척|전시회\s*참가|인증\s*획득|온라인\s*판매)|글로벌\s*(?:시장\s*진출|판로\s*개척))\s*(?:을|를|에|이)?\s*(?:지원|희망|희망하는|희망하는 기업|계획|준비)|해외\s*바이어\s*(?:매칭|상담)\s*지원/.test(scope);
   }
 
+  var categoryPurpose = new Map([
+    ['금융','fund'], ['교육','training'], ['창업교육','training'], ['내수','marketing'],
+    ['디지털','digital'], ['디지털전환','digital'], ['인력','hire'], ['고용','hire'],
+    ['기술','tech'], ['기술개발','tech'], ['재기','restart'], ['재창업','restart']
+  ]);
+  var explicitSupport = {
+    fund: /(?:정책자금|경영안정자금|운전자금|시설자금|융자|대출|신용보증|특례보증|보증료)\s*(?:을|를)?\s*(?:지원|제공|추천|공급|실행)/,
+    training: /(?:교육|컨설팅|멘토링|특강)\s*(?:프로그램|과정|수강료|비용|서비스)?\s*(?:을|를)?\s*(?:지원|제공|운영)|교육생\s*(?:을\s*)?모집/,
+    marketing: /(?:마케팅|홍보|판로\s*개척|온라인\s*(?:판매|입점))\s*(?:비용|사업|프로그램)?\s*(?:을|를)?\s*(?:지원|제공)/,
+    digital: /(?:디지털\s*전환|AI\s*도입|인공지능\s*도입|키오스크\s*도입|업무\s*자동화)\s*(?:을|를)?\s*(?:지원|제공)/i,
+    tech: /(?:기술\s*개발|연구\s*개발|시제품\s*(?:제작|개발)|제품\s*실증)\s*(?:비용|사업비)?\s*(?:을|를)?\s*(?:지원|제공)/,
+    hire: /(?:신규\s*채용|고용\s*유지|인건비|채용장려금|고용장려금)\s*(?:을|를)?\s*(?:지원|제공|지급)/,
+    restart: /(?:재창업|재기|채무\s*조정|폐업\s*정리|점포\s*철거)\s*(?:비용|사업비)?\s*(?:을|를)?\s*(?:지원|제공)/
+  };
+
   function purposeMatches(item,selected) {
     var title = item.title;
     var category = String(item.category || '').replace(/소상공인24 미접수 사업 공고게시 전용/g,'');
     // These announcements recruit providers, staff or audiences for an event.
     if (/(?:수행기관|운영기관|위탁기관|전문기관|공급기업|강사|평가위원|심사위원)\s*(?:(?:공개|추가|신규|선정)\s*)?(?:선정|모집)|(?:성과|사례)\s*공유회|채용\s*공고|수요\s*조사|가맹점\s*자격\s*확인/.test(title)) return [];
-    var exportNotice = isExportNotice(item,category);
-    if (exportNotice && !selected.includes('export')) return [];
     var spaceNotice = /입주\s*(?:기업|업체|모집|공간)|입주(?:할|를 희망)|시설\s*[ㆍ·]\s*공간\s*[ㆍ·]\s*보육/.test(title + ' ' + category);
-    return selected.filter(function (p) {
-      if (p === 'export' && exportNotice && !spaceNotice) return true;
-      if (spaceNotice) return terms[p]?.test(title) && /교육생\s*모집|컨설팅\s*지원|기술개발\s*지원/.test(title);
-      return terms[p]?.test(category + ' ' + title);
+    if (spaceNotice && !/교육생\s*모집|컨설팅\s*지원|기술개발\s*지원/.test(title)) return [];
+    var labels = category.split(/[|,/;·ㆍ]/).map(function (label) {
+      return categoryPurpose.get(label.replace(/\s+/g,''));
     });
+    var scope = [item.summary,item.target].filter(Boolean).join(' ');
+    var overseasMarketing = /(?:해외|글로벌|수출)\s*(?:판로(?:\s*개척)?|마케팅|홍보(?:\s*지원)?|온라인\s*(?:판매|입점))/g;
+    var matches = Object.keys(terms).filter(function (p) {
+      if (p === 'export') return isExportNotice(item,category);
+      if (p === 'marketing') {
+        return labels.includes(p) ||
+          terms[p].test((title + ' ' + category).replace(overseasMarketing,' ')) ||
+          explicitSupport[p].test(scope.replace(overseasMarketing,' '));
+      }
+      return labels.includes(p) || terms[p].test(title + ' ' + category) || explicitSupport[p].test(scope);
+    });
+    // Classify all fields before filtering. A multi-field notice requires every field to be selected.
+    return matches.every(function (p) { return selected.includes(p); }) ? matches : [];
   }
 
   function audienceFits(item, answers) {
@@ -129,7 +154,7 @@ var OfficialAnnouncements = (function () {
     if (!container.isConnected || token !== revision) return;
     refresh.disabled=false;
     var good = feeds.filter(function (f) { return !f.error; });
-    status.textContent = good.length ? '입력 조건으로 추린 신청 검토 후보입니다. 최종 자격은 원문에서 확인해 주세요.' : '최신 데이터를 확인할 수 없어요. 기관별 갱신 지연 또는 통신 오류입니다. 다시 확인해 주세요.';
+    status.textContent = good.length ? '선택하신 지원 분야와 입력 조건에 맞는 신청 검토 후보입니다. 최종 자격은 원문에서 확인해 주세요.' : '최신 데이터를 확인할 수 없어요. 기관별 갱신 지연 또는 통신 오류입니다. 다시 확인해 주세요.';
     feeds.forEach(function (f) {
       append(container,'p',f.name + ': ' + (f.error ? '확인 실패 · 24시간이 지난 데이터는 표시하지 않음' : new Date(f.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 수집' + (f.stale ? ' · 갱신 지연 (2시간 초과)' : '')));
     });
