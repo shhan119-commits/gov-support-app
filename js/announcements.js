@@ -40,7 +40,24 @@ var OfficialAnnouncements = (function () {
       var id = MatchEngine.noticeId(row.item.url), title = MatchEngine.titleKey(row.item.title) + '|' + row.item.start + '|' + row.item.end;
       if (ids.has(id) || titles.has(title)) return false;
       ids.add(id); titles.add(title); return true;
-    }).slice(0,20);
+    });
+  }
+  var issuerGroups = {
+    central:'중앙정부', local:'지자체', partner:'관계기관', unknown:'기관 확인 필요'
+  };
+  function issuerGroup(item) {
+    var issuer = (item.issuer || '').replace(/\s+/g, '');
+    var issuerType = (item.issuerType || '').replace(/\s+/g, '');
+    if (/^(중앙정부|중앙부처|중앙행정기관|정부부처)$/.test(issuerType) ||
+        /^(중소벤처기업부|과학기술정보통신부|산업통상자원부|산업통상부|고용노동부|농림축산식품부|해양수산부|문화체육관광부|행정안전부|국토교통부|기후에너지환경부|환경부|교육부|보건복지부|기획재정부|재정경제부|기획예산처|외교부|법무부|국방부|여성가족부|성평등가족부|통일부|금융위원회|식품의약품안전처|특허청|지식재산처|조달청|국세청|관세청|산림청|농촌진흥청|질병관리청)$/.test(issuer) ||
+        /지방중소벤처기업청$/.test(issuer)) return 'central';
+    if (/^(지자체|지방자치단체|광역자치단체|기초자치단체)$/.test(issuerType) ||
+        /^(서울특별시|세종특별자치시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|경기도|강원도|강원특별자치도|충청북도|충청남도|전라북도|전북특별자치도|전라남도|경상북도|경상남도|제주도|제주특별자치도)(청)?$/.test(issuer) ||
+        /^[가-힣]{2,16}(시청|군청|구청)$/.test(issuer) ||
+        /^(?:[가-힣]+도|[가-힣]+시)[가-힣]{2,12}(?:시|군|구)$/.test(issuer)) return 'local';
+    if (/^(공공기관|공공|민간|민간기관|유관기관|대학|교육기관)$/.test(issuerType) ||
+        /(?:공단|공사|진흥원|진흥공단|재단|협회|연구원|대학교|상공회의소|테크노파크|창조경제혁신센터|산학협력단|중앙회|은행|센터)$/.test(issuer)) return 'partner';
+    return 'unknown';
   }
   function append(parent,tag,text) { var el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; }
   var revision = 0;
@@ -64,9 +81,27 @@ var OfficialAnnouncements = (function () {
     var cards = recommend(good,answers);
     append(container,'p','신청 검토 후보 ' + cards.length + '건 · 마감·미접수·확인 기한 초과 공고 제외');
     if (good.length && !cards.length) append(container,'p','선택 조건에서 확인된 공고가 없어요. 모든 기관의 전체 공고를 뜻하지는 않습니다.');
+    var lists = Object.keys(issuerGroups).reduce(function (groups,key) {
+      groups[key] = [];
+      return groups;
+    }, {});
+    var tabs = append(container,'div','');
+    tabs.className = 'tabs issuer-tabs';
+    tabs.setAttribute('role','group');
+    tabs.setAttribute('aria-label','공고 기관 구분');
+    var unknownTab = append(container,'div','');
+    var groupStatus = append(container,'p','');
+    groupStatus.className = 'group-desc';
+    groupStatus.setAttribute('role','status');
+    var buttons = {};
     cards.forEach(function (row) {
-      var card = append(container,'article',''); card.className='prog';
+      var card = append(container,'article',''); card.className='prog'; card.hidden = true;
+      lists[issuerGroup(row.item)].push(card);
       append(card,'h3',row.item.title);
+      if (row.item.issuer) append(card,'p','소관·주관기관: ' + row.item.issuer);
+      if (row.item.operator && row.item.operator !== row.item.issuer) append(card,'p','수행기관: ' + row.item.operator);
+      if (row.item.category) append(card,'p','지원 분야: ' + row.item.category);
+      if (row.item.summary && row.item.summary !== row.item.target) append(card,'p','사업 개요: ' + row.item.summary);
       append(card,'p',row.source + ' · 접수 ' + row.item.start + ' ~ ' + row.item.end + (row.item.endAt ? ' (' + new Date(row.item.endAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 마감)' : ' · 마감 시각 원문 확인'));
       append(card,'p',row.reasons.join(', '));
       append(card,'p','신청 대상: ' + (row.item.target || '제공 정보 없음 · 원문 확인'));
@@ -75,6 +110,25 @@ var OfficialAnnouncements = (function () {
       append(card,'p','원문 링크 확인: ' + new Date(row.item.verifiedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}));
       var link = append(card,'a','공고 원문 보기'); link.className='link-btn'; link.href=row.item.url; link.target='_blank'; link.rel='noopener noreferrer'; link.referrerPolicy='no-referrer';
     });
+    Object.keys(lists).forEach(function (key) {
+      var count = lists[key].length;
+      if (key === 'unknown' && !count) return;
+      var button = append(key === 'unknown' ? unknownTab : tabs,'button',issuerGroups[key]);
+      button.className = 'tab';
+      button.type = 'button';
+      button.setAttribute('aria-pressed','false');
+      append(button,'small',count.toLocaleString('ko-KR') + '건');
+      buttons[key] = button;
+      button.addEventListener('click',function () {
+        Object.keys(buttons).forEach(function (group) {
+          buttons[group].setAttribute('aria-pressed',String(group === key));
+          lists[group].forEach(function (card) { card.hidden = group !== key; });
+        });
+        groupStatus.textContent = count ? issuerGroups[key] + ' 공고 ' + count + '건' :
+          issuerGroups[key] + '에서 확인된 맞춤 공고가 없어요.';
+      });
+    });
+    groupStatus.textContent = '기관 구분을 누르면 해당 공고와 원문 링크를 볼 수 있어요.';
   }
   return { render:render, load:load, recommend:recommend };
 })();
