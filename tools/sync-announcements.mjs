@@ -39,6 +39,9 @@ async function bizinfo(key) {
       category: text(row.pldirSportRealmLclasCodeNm || row.lcategory),
       region: text(row.hashtags || row.hashTags || row.areaNm || ''),
       target: text(row.trgetNm),
+      issuer: text(row.jrsdInsttNm || row.author),
+      operator: text(row.excInsttNm),
+      summary: text(row.bsnsSumryCn || row.description),
       start, end,
       url: officialLink(row.pblancUrl || row.link, 'bizinfo.go.kr')
     };
@@ -66,6 +69,9 @@ async function kstartup(key) {
     region: text(row.supt_regin),
     target: text(row.aply_trgt_ctnt || row.aply_trgt),
     years: text(row.biz_enyy),
+    issuer: text(row.pbanc_ntrp_nm),
+    issuerType: text(row.sprv_inst),
+    summary: text(row.pbanc_ctnt),
     start: date(row.pbanc_rcpt_bgng_dt),
     end: date(row.pbanc_rcpt_end_dt),
     endAt: parseEndAt(row.pbanc_rcpt_end_dt),
@@ -114,6 +120,8 @@ async function sbiz24() {
       category: text(row.hstgNm),
       region: text([row.regionNmList].flat().map(region => typeof region === 'string' ? region : region?.regionNm || '').join(', ')),
       target: text(row.rcrtTypeCdNm),
+      issuer: text(row.jrsdInsttNm),
+      operator: text(row.excInsttNm),
       start: date(row.rcptPd?.from),
       end: date(row.rcptPd?.to),
       endAt: parseEndAt(row.rcptPd?.to),
