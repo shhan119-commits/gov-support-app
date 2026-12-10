@@ -65,10 +65,9 @@ var OfficialAnnouncements = (function () {
     if (a.item.endAt && b.item.endAt) return Date.parse(a.item.endAt) - Date.parse(b.item.endAt);
     return Number(!a.item.endAt) - Number(!b.item.endAt);
   }
-  function deadlineLabel(end,today) {
+  function deadlineDays(end,today) {
     // Compare calendar dates, not the remaining number of 24-hour intervals.
-    var days = (Date.parse(end) - Date.parse(today)) / MatchEngine.DAY;
-    return days === 0 ? '오늘 마감' : 'D-' + days + ' · ' + days + '일 남음';
+    return (Date.parse(end) - Date.parse(today)) / MatchEngine.DAY;
   }
   function append(parent,tag,text) { var el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; }
   var revision = 0;
@@ -110,14 +109,16 @@ var OfficialAnnouncements = (function () {
     cards.forEach(function (row) {
       var card = append(container,'article',''); card.className='prog'; card.hidden = true;
       lists[issuerGroup(row.item)].push(card);
-      append(card,'span',deadlineLabel(row.item.end,today)).className = 'deadline';
+      var days = deadlineDays(row.item.end,today);
+      var label = days === 0 ? '오늘 마감' : 'D-' + days + ' · ' + days + '일 남음';
+      append(card,'span',(days <= 3 ? '마감 임박 · ' : '') + label).className = days <= 3 ? 'deadline urgent-deadline' : 'deadline';
       append(card,'h3',row.item.title);
       if (row.item.issuer) append(card,'p','소관·주관기관: ' + row.item.issuer);
       if (row.item.operator && row.item.operator !== row.item.issuer) append(card,'p','수행기관: ' + row.item.operator);
       if (row.item.category) append(card,'p','지원 분야: ' + row.item.category);
       if (row.item.summary && row.item.summary !== row.item.target) append(card,'p','사업 개요: ' + row.item.summary);
       append(card,'p',row.source + ' · 접수 ' + row.item.start + ' ~ ' + row.item.end + (row.item.endAt ? ' (' + new Date(row.item.endAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 마감)' : ' · 마감 시각 원문 확인'));
-      append(card,'p',row.reasons.join(', '));
+      append(card,'p','추천 근거: ' + row.reasons.join(' · ')).className = 'why';
       append(card,'p','신청 대상: ' + (row.item.target || '제공 정보 없음 · 원문 확인'));
       if (row.item.years) append(card,'p','업력: ' + row.item.years);
       append(card,'p','확인 필요: ' + row.checks.join(' / '));
