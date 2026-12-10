@@ -16,7 +16,8 @@ var OfficialAnnouncements = (function () {
 
   function isExportNotice(item,category) {
     var classification = category.split(/[|,/;·ㆍ]/).map(function (label) { return label.trim(); });
-    if (classification.includes('글로벌') || terms.export.test(category + ' ' + item.title)) return true;
+    if (classification.includes('글로벌') || terms.export.test(category + ' ' + item.title) ||
+        /\b(?:export(?:ing)?|global\s+(?:gateway|market\s+entry|expansion|accelerat\w*)|overseas\s+(?:market|expansion|sales))\b/i.test(item.title)) return true;
     // Some sources omit the export category. Require a concrete program or applicant condition in the body.
     var scope = [item.summary,item.target].filter(Boolean).join(' ');
     return /수출\s*(?:바우처|컨소시엄|상담회|보험료|물류비|지원사업|기업\s*(?:대상|전용))|(?:해외\s*(?:진출|시장\s*개척|판로\s*개척|전시회\s*참가|인증\s*획득|온라인\s*판매)|글로벌\s*(?:시장\s*진출|판로\s*개척))\s*(?:을|를|에|이)?\s*(?:지원|희망|희망하는|희망하는 기업|계획|준비)|해외\s*바이어\s*(?:매칭|상담)\s*지원/.test(scope);
@@ -41,7 +42,7 @@ var OfficialAnnouncements = (function () {
     var title = item.title;
     var category = String(item.category || '').replace(/소상공인24 미접수 사업 공고게시 전용/g,'');
     // These announcements recruit providers, staff or audiences for an event.
-    if (/(?:수행기관|운영기관|위탁기관|전문기관|공급기업|강사|평가위원|심사위원)\s*(?:(?:공개|추가|신규|선정)\s*)?(?:선정|모집)|(?:성과|사례)\s*공유회|채용\s*공고|수요\s*조사|가맹점\s*자격\s*확인/.test(title)) return [];
+    if (/(?:수행기관|운영기관|위탁기관|전문기관|공급기업|강사|평가위원|심사위원|위원단)\s*(?:(?:공개|추가|신규|선정)\s*)?(?:선정|모집)|(?:성과|사례)\s*공유회|채용\s*공고|수요\s*조사|가맹점\s*자격\s*확인/.test(title)) return [];
     var spaceNotice = /입주\s*(?:기업|업체|모집|공간)|입주(?:할|를 희망)|시설\s*[ㆍ·]\s*공간\s*[ㆍ·]\s*보육/.test(title + ' ' + category);
     if (spaceNotice && !/교육생\s*모집|컨설팅\s*지원|기술개발\s*지원/.test(title)) return [];
     var labels = category.split(/[|,/;·ㆍ]/).map(function (label) {
