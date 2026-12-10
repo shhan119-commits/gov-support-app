@@ -186,10 +186,15 @@
 
   function setRestartVisible(show) { restartBtn.hidden = !show; }
 
+  function setScreenLayout(screen) {
+    var app = view.parentElement;
+    if (app) app.setAttribute('data-screen', screen);
+  }
+
   /* ---------- 시작 화면 ---------- */
   function renderIntro() {
     state.screen = 'intro';
-    view.parentElement.dataset.screen = 'intro';
+    setScreenLayout('intro');
     setRestartVisible(false);
     var saved = storeLoad();
     var resumeHtml = saved && saved.region
@@ -246,7 +251,7 @@
   /* ---------- 질문 화면 ---------- */
   function renderStep(i) {
     state.screen = 'step';
-    view.parentElement.dataset.screen = 'step';
+    setScreenLayout('step');
     state.step = i;
     setRestartVisible(true);
 
@@ -351,7 +356,7 @@
   /* ---------- 결과 화면 ---------- */
   function renderResult() {
     state.screen = 'result';
-    view.parentElement.dataset.screen = 'result';
+    setScreenLayout('result');
     setRestartVisible(true);
 
     var a = state.answers;
