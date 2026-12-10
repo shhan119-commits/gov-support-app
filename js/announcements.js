@@ -59,6 +59,17 @@ var OfficialAnnouncements = (function () {
         /(?:공단|공사|진흥원|진흥공단|재단|협회|연구원|대학교|상공회의소|테크노파크|창조경제혁신센터|산학협력단|중앙회|은행|센터)$/.test(issuer)) return 'partner';
     return 'unknown';
   }
+  function compareDeadlines(a,b) {
+    var dateOrder = a.item.end.localeCompare(b.item.end);
+    if (dateOrder) return dateOrder;
+    if (a.item.endAt && b.item.endAt) return Date.parse(a.item.endAt) - Date.parse(b.item.endAt);
+    return Number(!a.item.endAt) - Number(!b.item.endAt);
+  }
+  function deadlineLabel(end,today) {
+    // Compare calendar dates, not the remaining number of 24-hour intervals.
+    var days = (Date.parse(end) - Date.parse(today)) / MatchEngine.DAY;
+    return days === 0 ? '오늘 마감' : 'D-' + days + ' · ' + days + '일 남음';
+  }
   function append(parent,tag,text) { var el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; }
   var revision = 0;
   async function render(container,answers) {
@@ -78,7 +89,9 @@ var OfficialAnnouncements = (function () {
       append(container,'p',f.name + ': ' + (f.error ? '확인 실패 · 24시간이 지난 데이터는 표시하지 않음' : new Date(f.updatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) + ' 수집' + (f.stale ? ' · 갱신 지연 (2시간 초과)' : '')));
     });
     if (!good.length) return;
-    var cards = recommend(good,answers);
+    var now = Date.now();
+    var today = MatchEngine.today(now);
+    var cards = recommend(good,answers,now).sort(compareDeadlines);
     append(container,'p','신청 검토 후보 ' + cards.length + '건 · 마감·미접수·확인 기한 초과 공고 제외');
     if (good.length && !cards.length) append(container,'p','선택 조건에서 확인된 공고가 없어요. 모든 기관의 전체 공고를 뜻하지는 않습니다.');
     var lists = Object.keys(issuerGroups).reduce(function (groups,key) {
@@ -97,6 +110,7 @@ var OfficialAnnouncements = (function () {
     cards.forEach(function (row) {
       var card = append(container,'article',''); card.className='prog'; card.hidden = true;
       lists[issuerGroup(row.item)].push(card);
+      append(card,'span',deadlineLabel(row.item.end,today)).className = 'deadline';
       append(card,'h3',row.item.title);
       if (row.item.issuer) append(card,'p','소관·주관기관: ' + row.item.issuer);
       if (row.item.operator && row.item.operator !== row.item.issuer) append(card,'p','수행기관: ' + row.item.operator);
@@ -124,7 +138,7 @@ var OfficialAnnouncements = (function () {
           buttons[group].setAttribute('aria-pressed',String(group === key));
           lists[group].forEach(function (card) { card.hidden = group !== key; });
         });
-        groupStatus.textContent = count ? issuerGroups[key] + ' 공고 ' + count + '건' :
+        groupStatus.textContent = count ? issuerGroups[key] + ' 공고 ' + count + '건 · 마감 임박 순' :
           issuerGroups[key] + '에서 확인된 맞춤 공고가 없어요.';
       });
     });
