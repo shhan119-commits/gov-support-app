@@ -42,6 +42,20 @@ var MatchEngine = (function () {
     });
   }
   function region(value) { return regions(value)[0] || ''; }
+  var provinceNames = Object.values(aliases).flat().sort(function (a,b) { return b.length - a.length; }).join('|');
+  var provinceDistrict = new RegExp('^(' + provinceNames + ')\\s+([가-힣]{1,9}[시군구])(?=$|[\\s\\]()·ㆍ,:])');
+  function titleLocation(value) {
+    var title = String(value || '').normalize('NFKC').trim().replace(/^20\d{2}\s*년(?:도)?\s*/,'');
+    var bracket = title.match(/^\[([^\]]+)\]\s*/);
+    var label = bracket ? bracket[1].trim() : title;
+    var named = regions(label);
+    var exact = bracket && named.length === 1 && aliases[named[0]].includes(label);
+    var paired = provinceDistrict.exec(exact ? label + ' ' + title.slice(bracket[0].length) : label);
+    if (paired && !regions(paired[2]).length && !/^(연구|특구|시군구)$/.test(paired[2])) {
+      return { provinces:regions(paired[1]), districts:[paired[2]] };
+    }
+    return { provinces:bracket && (exact || /지원/.test(label)) ? named : [], districts:[] };
+  }
   function district(value) { return String(value || '').normalize('NFKC').replace(/\s/g,'').replace(/(특별자치시|광역시|특별시)/g,'').replace(/[시군구]$/,''); }
   function titleKey(value) { return String(value || '').normalize('NFKC').toLowerCase().replace(/&amp;/g,'&').replace(/[\s\p{P}\p{S}]/gu,''); }
   function noticeId(value) {
@@ -70,38 +84,29 @@ var MatchEngine = (function () {
     var reasons = [], checks = [];
     var meta = String(item.region || '');
     var target = String(item.target || '');
-    var relocation = /전입|이전\s*(?:예정|가능)/.test(target);
-    var localClauses = target.match(/[가-힣]+(?:\s+[가-힣]{2,12}[시군구])?\s*(?:내에?\s+|관내\s*)?(?:소재|관내)/g) || [];
+    var heading = titleLocation(item.title);
+    var localClauses = target.match(/[가-힣]+(?:\s+[가-힣]{1,12}[시군구])?\s*(?:내에?\s+|관내\s*)?(?:소재|관내|에서\s*창업|에\s*거주|내\s*사업자등록)/g) || [];
     var targetRegions = regions(localClauses.join(' '));
-    // 지역 태그가 누락된 공급원은 공고명 선두의 [지역]을 보조 근거로 사용합니다.
-    var prefix = (String(item.title || '').match(/^\s*\[([^\]]+)\]/) || [,''])[1];
-    var explicit = regions(meta), fromTitle = regions(prefix);
-    var wanted = region(a.region), national = /전국/.test(meta);
-    var listed = explicit.length ? explicit : fromTitle;
-    var titleRegionOnly = fromTitle.length === 1 && aliases[fromTitle[0]].includes(prefix.trim());
-    if (fromTitle.length && (/지원/.test(prefix) || titleRegionOnly)) {
-      listed = fromTitle;
-      national = false;
-    }
-    if (targetRegions.length && !/전국/.test(target)) {
-      listed = targetRegions;
-      national = false;
-    }
+    var metaRegions = regions(meta);
+    var listed = heading.provinces.length ? heading.provinces : targetRegions.length ? targetRegions : metaRegions;
+    var national = !heading.provinces.length && !targetRegions.length && /전국/.test(meta);
+    var wanted = region(a.region);
+    if (wanted && !national && listed.length && !listed.includes(wanted)) return null;
     if (!wanted) checks.push('사업장 시·도 확인 필요');
     else if (national) reasons.push('전국 대상');
-    else if (listed.includes(wanted)) reasons.push('사업장 시·도 일치');
-    else if (listed.length && relocation) checks.push('사업장 이전·전입 요건 확인 필요');
-    else if (listed.length) return null;
+    else if (listed.includes(wanted) && (heading.provinces.length || targetRegions.length || metaRegions.length === 1)) reasons.push('사업장 시·도 일치');
     else checks.push('공고의 대상 지역 확인 필요');
-    // 제목이나 대상의 명시적인 시·군·구 한정 조건만 비교합니다.
-    var areaText = meta + ' ' + prefix;
-    var restricted = target.match(/([가-힣]{2,8}[시군구])\s*(?:관내|소재|내에?\s*(?:소재|사업장))/g) || [];
-    areaText += ' ' + restricted.join(' ');
-    var districts = (areaText.match(/[가-힣]{2,8}[시군구](?=\s|,|·|$|관내|소재)/g) || []).filter(function (v) { return !regions(v).length && !/광역시|특별시|특별자치시/.test(v); });
+
+    function districtsIn(text) {
+      return (text.match(/[가-힣]{1,9}[시군구](?=\s|[,·ㆍ/]|$|관내|소재|에서|에\s+(?:거주|소재))/g) || []).filter(function (name) {
+        return !regions(name).length && !/광역시|특별시|자치시|^(시군구|연구|특구)$/.test(name);
+      });
+    }
+    var districts = heading.districts.length ? heading.districts : districtsIn(localClauses.join(' '));
+    if (!districts.length && !national) districts = districtsIn(meta);
     if (districts.length) {
       if (!a.sigungu) checks.push('대상 시·군·구 확인 필요');
       else if (districts.some(function (v) { return district(v) === district(a.sigungu); })) reasons.push('사업장 시·군·구 일치');
-      else if (relocation) checks.push('시·군·구 이전·전입 허용 여부 확인');
       else return null;
     }
 
