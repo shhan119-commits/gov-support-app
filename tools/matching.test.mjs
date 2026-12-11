@@ -24,11 +24,11 @@ test('지역 누락을 전국으로 오인하지 않고 제목 지역을 보완'
   assert.ok(recommend([{...item,region:'',title:'경영 교육'}])[0].checks.some(x=>x.includes('대상 지역')));
   assert.equal(recommend([{...item,region:'전국'}]).length,1);
 });
-test('상세 지역은 완전 일치, 이전 가능은 확인 후보',()=>{
+test('상세 지역이 다르면 이전 가능 공고도 추천하지 않음',()=>{
   assert.equal(recommend([{...item,region:'경남 김해시'}]).length,1);
   assert.equal(recommend([{...item,region:'경남 김해시'}],{...a,sigungu:'김'}).length,0);
   assert.equal(recommend([{...item,region:'경남 창원시'}]).length,0);
-  assert.equal(recommend([{...item,target:'창원시 소재 소상공인, 이전 예정 가능'}]).length,1);
+  assert.equal(recommend([{...item,target:'창원시 소재 소상공인, 이전 예정 가능'}]).length,0);
 });
 test('한국시간 마감일·시각, 미접수·윤년 오류·종료 제외',()=>{
   for(const patch of [{end:'2026-12-08'},{start:'2026-12-10'},{end:'2026-02-30'},{closed:true},{status:'마감'},{endAt:'2026-12-09T16:59:00+09:00'}]) assert.equal(recommend([{...item,...patch}]).length,0);
@@ -85,4 +85,21 @@ test('공개 검수: 전국 공급원 태그보다 지역 한정 지원 제목 �
 });
 test('공개 검수: 위탁기관 전용 모집은 일반 사업자 지원에서 제외',()=>{
   assert.equal(recommend([{...item,target:'위탁기관',title:'스마트제조 역량교육 전문기관 모집'}]).length,0);
+});
+
+test('전국 게시 태그와 이전 가능 문구가 있어도 울산 남구는 부산에 추천하지 않음',()=>{
+  const broad = {...item, title:'2026년 울산 남구 맞춤형 지원사업(경영 교육)',
+    region:'서울,부산,울산,경남,남구', target:'울산광역시 남구 내 소재하거나 해당 지역으로 이전 예정인 소상공인'};
+  const youngShop = {...broad, title:'2026년 울산 남구 청년창업점포 지원사업 교육',
+    region:'전국', target:'울산 남구에서 창업을 희망하는 소상공인. 타 지역 거주자도 사업자등록 가능'};
+  const yeongdo = {...a,region:'부산광역시',sigungu:'영도구'};
+  const busanNamgu = {...yeongdo,sigungu:'남구'};
+  const ulsanNamgu = {...a,region:'울산광역시',sigungu:'남구'};
+  for(const notice of [broad,youngShop]){
+    assert.equal(recommend([notice],yeongdo).length,0);
+    assert.equal(recommend([notice],busanNamgu).length,0);
+    assert.equal(recommend([notice],ulsanNamgu).length,1);
+  }
+  assert.equal(recommend([{...item,title:'[부산] 영도구 경영 교육',region:'부산'}],yeongdo).length,1);
+  assert.equal(recommend([{...item,title:'전국 소상공인 경영 교육',region:'전국'}],yeongdo).length,1);
 });
