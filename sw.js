@@ -1,7 +1,7 @@
 /* 화면은 먼저 네트워크에서 갱신하고, 공고 데이터는 오프라인 캐시하지 않습니다. */
 var CACHE = 'gov-support-v19';
 var ASSETS = ['./','./index.html','./css/style.css?v=20261211','./assets/brand/ci-logo.png','./assets/brand/master-character.png','./assets/brand/hansangha.jpg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
-  './js/config.js?v=20261209','./js/programs.js?v=20261209','./js/matcher.js?v=20261211-fit','./js/announcements.js?v=20261211-purpose-filter','./js/app.js?v=20261211'];
+  './js/config.js?v=20261209','./js/programs.js?v=20261209','./js/matcher.js?v=20261211-region','./js/announcements.js?v=20261211-purpose-filter','./js/app.js?v=20261211'];
 self.addEventListener('install',function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
 });
