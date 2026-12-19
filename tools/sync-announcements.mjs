@@ -14,15 +14,35 @@ function officialLink(value, domain) {
   return '';
 }
 
-async function getJson(endpoint, params, options = {}) {
+async function getJson(endpoint, params, options = {}, request = fetch, pause = ms => new Promise(resolve => setTimeout(resolve, ms))) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params);
-  try {
-    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30000), redirect: 'error' });
-    if (!response.ok) throw new Error();
-    return await response.json();
-  } catch {
-    throw new Error('기관 API의 JSON 응답을 읽을 수 없습니다.');
+  const retryDelays = [1500, 4500];
+  for (let attempt = 0; ; attempt++) {
+    let reason, response, cooldown = 0;
+    try {
+      response = await request(url, { ...options, signal: AbortSignal.timeout(30000), redirect: 'error' });
+    } catch {
+      reason = '연결 실패 또는 시간 초과';
+    }
+    if (response?.ok) {
+      try {
+        return await response.json();
+      } catch {
+        reason = 'JSON 응답 형식 오류';
+      }
+    } else if (response) {
+      reason = 'HTTP ' + response.status;
+      if (![408, 425, 429].includes(response.status) && (response.status < 500 || response.status > 599)) {
+        throw new Error('기관 API ' + reason);
+      }
+      const header = response.headers.get('Retry-After');
+      if (header) {
+        cooldown = /^\d+$/.test(header) ? Number(header) * 1000 : Math.max(0, Date.parse(header) - Date.now()) || 0;
+      }
+    }
+    if (attempt === retryDelays.length || cooldown > 10000) throw new Error('기관 API ' + reason);
+    await pause(Math.max(retryDelays[attempt], cooldown));
   }
 }
 
